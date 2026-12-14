@@ -12,6 +12,8 @@ from faraday_harness.integrations.search_common import (
 )
 
 TIMES = {"": None, "day": "d", "month": "m", "year": "y"}
+# Brave is left out: it hides result addresses behind relative /go/ links that cannot be opened.
+TEXT_BACKENDS = "duckduckgo,mojeek,startpage,yahoo,wikipedia,grokipedia"
 
 
 def search_web(
@@ -32,8 +34,11 @@ def search_web(
     report = SearchReport(query)
     try:
         client = DDGS(timeout=DEFAULT_TIMEOUT)
-        search = client.news if category == "news" else client.text
-        rows = search(query, max_results=limit, timelimit=TIMES[time_range])
+        options = {"max_results": limit, "timelimit": TIMES[time_range]}
+        if category == "news":
+            rows = client.news(query, **options)
+        else:
+            rows = client.text(query, backend=TEXT_BACKENDS, **options)
     except DDGSException as exc:
         if str(exc) == "No results found.":
             return report
@@ -42,7 +47,7 @@ def search_web(
     seen = set()
     for row in rows:
         url = (row.get("href") or row.get("url") or "").strip()
-        if not url or url in seen:
+        if not url.startswith(("https://", "http://")) or url in seen:
             continue
         seen.add(url)
         report.results.append(
@@ -56,4 +61,6 @@ def search_web(
         )
         if len(report.results) >= limit:
             break
+    if rows and not report.results:
+        raise ValueError("DDGS search returned no usable links. Try again later or use SearXNG.")
     return report

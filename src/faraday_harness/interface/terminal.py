@@ -125,6 +125,8 @@ class TerminalUI:
         failed = _is_failure(output)
         if failed:
             detail = "failed"
+            if name == "web_fetch" and (status := re.search(r"HTTP [0-9]{3}\b", lines[0])):
+                detail = status.group()
         else:
             count = len(lines) - bool(lines and _EXIT_CODE.match(lines[0]))
             detail = f"{count} line{'' if count == 1 else 's'}"

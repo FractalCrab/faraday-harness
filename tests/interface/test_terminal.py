@@ -152,3 +152,12 @@ def test_chat_in_a_terminal(groq):
         time.sleep(0.1)
     os.kill(terminal.pid, signal.SIGKILL)
     pytest.fail("still running after the terminal closed")
+
+
+def test_fetch_status_visible_on_summary_line(tmp_path):
+    console = Console(file=io.StringIO(), width=60)
+    ui = TerminalUI(tmp_path / "history", console)
+    ui.tool("web_fetch", "2000  url=https://realpython.com/python-lazy-imports/")
+    ui.result("Error: ValueError: HTTP 404: Page unavailable. Use web_search.")
+    summary = console.file.getvalue().strip().splitlines()[0]
+    assert summary.endswith("HTTP 404")

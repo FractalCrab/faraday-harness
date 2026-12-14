@@ -1,4 +1,5 @@
 import subprocess
+from datetime import date
 
 from faraday_harness.core import context
 
@@ -11,6 +12,7 @@ def test_context_instructions_and_git_diff(tmp_path):
     assert "Always run pytest." in prompt
     assert "PLAN MODE (READ-ONLY)" in prompt
     assert "app.py" in prompt
+    assert date.today().isoformat() in prompt
     assert context.git_diff(tmp_path) == "Not a git repository."
 
     # Initialize a git repo and check summary + diff

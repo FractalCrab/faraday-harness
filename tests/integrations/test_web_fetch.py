@@ -68,3 +68,12 @@ def test_size_and_type(monkeypatch):
     page.headers.replace_header("Content-Type", "application/octet-stream")
     with pytest.raises(ValueError, match="Unsupported page"):
         reader.fetch_page(URL)
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_missing_page_suggests_search(monkeypatch, status):
+    conn, page = response(status)
+    monkeypatch.setattr(reader, "_connect", lambda *_: conn)
+    with pytest.raises(ValueError, match=f"HTTP {status}.*web_search"):
+        reader.fetch_page(URL, max_chars=2000)
+    page.read.assert_not_called()

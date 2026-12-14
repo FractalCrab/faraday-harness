@@ -6,6 +6,7 @@ Two-tier strategy keeps long coding sessions within the model's context budget:
    into a structured handoff message while keeping the most recent exchange intact.
 """
 
+import json
 import re
 
 from faraday_harness.core.client import APIError
@@ -28,6 +29,13 @@ _RATE_LIMIT = re.compile(
     re.IGNORECASE,
 )
 
+_DAILY_OR_REQUEST_LIMIT = re.compile(
+    r"\b(?:per day|TPD|RPD|requests per (?:minute|hour|day)|RPM)\b",
+    re.IGNORECASE,
+)
+_LIMIT_NUMBER = re.compile(r"\blimit[: ]+([\d,]*\d)", re.IGNORECASE)
+_REQUESTED_NUMBER = re.compile(r"\brequested[: ]+([\d,]*\d)", re.IGNORECASE)
+
 _OVERFLOW_PATTERNS = re.compile(
     r"HTTP 413|context[_\s-]?length|maximum context|too many tokens|request too large|"
     r"reduce the length of the messages|context (?:window|limit)",
@@ -44,12 +52,37 @@ def estimate_message_tokens(message: dict) -> int:
     return max(1, (chars + CHARS_PER_TOKEN - 1) // CHARS_PER_TOKEN + 4)
 
 
-def estimate_tokens(messages: list[dict], *, extra_text: str = "") -> int:
-    """Estimate total tokens across messages plus optional system prompt text."""
+def estimate_tools_tokens(tools: list[dict] | None) -> int:
+    """Estimate token overhead for JSON tool schemas attached to every chat request."""
+    if not tools:
+        return 0
+    chars = len(json.dumps(tools, separators=(",", ":")))
+    return max(1, (chars + CHARS_PER_TOKEN - 1) // CHARS_PER_TOKEN)
+
+
+def estimate_tokens(
+    messages: list[dict], *, extra_text: str = "", tools: list[dict] | None = None
+) -> int:
+    """Estimate total tokens across messages plus optional system prompt and tool schemas."""
     total = sum(estimate_message_tokens(m) for m in messages)
     if extra_text:
         total += max(1, (len(extra_text) + CHARS_PER_TOKEN - 1) // CHARS_PER_TOKEN)
+    if tools:
+        total += estimate_tools_tokens(tools)
     return total
+
+
+def is_oversized_tpm_error(message: str) -> bool:
+    """Return True if a rate-limit error shows one request exceeds the entire TPM limit."""
+    if _DAILY_OR_REQUEST_LIMIT.search(message):
+        return False
+    limit_match = _LIMIT_NUMBER.search(message)
+    req_match = _REQUESTED_NUMBER.search(message)
+    if not limit_match or not req_match:
+        return False
+    limit = int(limit_match[1].replace(",", ""))
+    requested = int(req_match[1].replace(",", ""))
+    return limit > 0 and requested > limit
 
 
 def is_context_overflow(error: Exception) -> bool:
@@ -57,6 +90,8 @@ def is_context_overflow(error: Exception) -> bool:
     message = str(error)
     if message.startswith("HTTP 413:"):
         return True  # The individual request is too large even with a fresh quota.
+    if is_oversized_tpm_error(message):
+        return True  # Single request exceeds the model's entire TPM limit; waiting cannot help.
     return not _RATE_LIMIT.search(message) and bool(_OVERFLOW_PATTERNS.search(message))
 
 
@@ -187,17 +222,34 @@ def compact_messages(
     return compacted, summary_note
 
 
-def emergency_trim(messages: list[dict], *, keep_recent: int = 2) -> list[dict]:
-    """Last-resort local compaction if LLM summarization itself fails on an overflow."""
-    pruned = prune_tool_outputs(messages, keep_recent=2, max_chars=250)
-    cut = _find_cut(pruned, keep_recent)
-    if cut == 0:
-        return pruned
+def _build_local_trim(pruned: list[dict], cut: int) -> list[dict]:
     notice = (
         f"[Earlier {cut} messages were trimmed locally to stay within the context limit. "
         "Re-read files if you need details from earlier in the session.]"
     )
     return _wrap_summary(notice, pruned[cut:])
+
+
+def emergency_trim(
+    messages: list[dict], *, keep_recent: int = 2, max_tokens: int | None = None
+) -> list[dict]:
+    """Local compaction without an API call (used on overflow fallback and tight-TPM models)."""
+    pruned = prune_tool_outputs(messages, keep_recent=keep_recent, max_chars=250)
+    cut = _find_cut(pruned, keep_recent)
+    if cut == 0:
+        return pruned
+    result = _build_local_trim(pruned, cut)
+    if max_tokens is not None and estimate_tokens(result) > max_tokens:
+        for later_cut in _safe_cut_points(pruned):
+            if later_cut <= cut:
+                continue
+            tighter = prune_tool_outputs(
+                pruned, keep_recent=max(1, len(pruned) - later_cut), max_chars=250
+            )
+            result = _build_local_trim(tighter, later_cut)
+            if estimate_tokens(result) <= max_tokens:
+                break
+    return result
 
 
 def auto_compact(
@@ -206,9 +258,11 @@ def auto_compact(
     messages: list[dict],
     *,
     system_text: str = "",
+    tools: list[dict] | None = None,
     max_context_tokens: int = 64_000,
     last_prompt_tokens: int = 0,
     force: bool = False,
+    prefer_local: bool = False,
 ) -> tuple[list[dict], str | None]:
     """Automatically prune or summarize when context approaches max_context_tokens.
 
@@ -217,7 +271,8 @@ def auto_compact(
     if not messages or max_context_tokens <= 0:
         return list(messages), None
 
-    estimated = estimate_tokens(messages, extra_text=system_text)
+    overhead_tokens = estimate_tokens([], extra_text=system_text, tools=tools)
+    estimated = estimate_tokens(messages, extra_text=system_text, tools=tools)
     current_tokens = max(estimated, last_prompt_tokens)
     prune_limit = int(max_context_tokens * PRUNE_RATIO)
     compact_limit = int(max_context_tokens * COMPACT_RATIO)
@@ -227,8 +282,12 @@ def auto_compact(
 
     # Tier 1: zero-cost tool output pruning.
     working = prune_tool_outputs(messages, keep_recent=3)
+    after_prune = estimate_tokens(working, extra_text=system_text, tools=tools)
+    if (force or after_prune >= compact_limit) and messages[-1].get("role") == "user":
+        # Earlier turns' tool results are historical once the user asks a new question.
+        working = prune_tool_outputs(working, keep_recent=1, max_chars=250)
+        after_prune = estimate_tokens(working, extra_text=system_text, tools=tools)
     pruned_changed = working != messages
-    after_prune = estimate_tokens(working, extra_text=system_text)
     if not force and after_prune < compact_limit:
         if pruned_changed:
             return (
@@ -236,21 +295,52 @@ def auto_compact(
                 f"auto-pruned earlier tool outputs (~{estimated:,} -> ~{after_prune:,} tokens)",
             )
         return list(messages), None
+    if force and pruned_changed and after_prune < compact_limit and after_prune * 100 <= estimated * 80:
+        return (
+            working,
+            f"auto-pruned earlier tool outputs (~{estimated:,} -> ~{after_prune:,} tokens)",
+        )
+
+    target_msg_tokens = max(200, compact_limit - overhead_tokens)
+
+    # On tight-TPM models, avoid burning half the per-minute token quota on a summary call.
+    if prefer_local:
+        trimmed = emergency_trim(working, keep_recent=2, max_tokens=target_msg_tokens)
+        if trimmed == messages:
+            return list(messages), None
+        after_trim = estimate_tokens(trimmed, extra_text=system_text, tools=tools)
+        return (
+            trimmed,
+            (
+                f"auto-trimmed context locally ({len(messages)} -> {len(trimmed)} messages, "
+                f"~{estimated:,} -> ~{after_trim:,} tokens)"
+            ),
+        )
 
     # Tier 2: LLM summary compaction (with safe local fallback if API fails).
+    max_transcript_chars = min(
+        DEFAULT_MAX_TRANSCRIPT_CHARS,
+        max(2_000, int(max_context_tokens * CHARS_PER_TOKEN * 0.55)),
+    )
     try:
-        compacted, note = compact_messages(client, model, working, keep_recent=4)
+        compacted, note = compact_messages(
+            client,
+            model,
+            working,
+            keep_recent=4,
+            max_transcript_chars=max_transcript_chars,
+        )
     except APIError as error:
         if not is_context_overflow(error):
             raise
-        trimmed = emergency_trim(working, keep_recent=2)
+        trimmed = emergency_trim(working, keep_recent=2, max_tokens=target_msg_tokens)
         if trimmed == messages:
             return list(messages), None
         return trimmed, f"auto-trimmed context locally ({len(messages)} -> {len(trimmed)} messages)"
 
     if compacted == messages:
         if force:
-            trimmed = emergency_trim(working, keep_recent=2)
+            trimmed = emergency_trim(working, keep_recent=2, max_tokens=target_msg_tokens)
             if trimmed != messages:
                 return (
                     trimmed,

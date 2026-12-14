@@ -177,6 +177,7 @@ def run(
     *,
     policy: ApprovalPolicy | None = None,
     history: EditHistory | None = None,
+    max_output: int | None = None,
 ) -> str:
     """Run one tool call. Failures are returned as text so the model can react."""
     started(name, brief(raw_args))
@@ -229,7 +230,8 @@ def run(
         result = chosen.function(config.root, **args)
     except Exception as e:  # noqa: BLE001
         return f"Error: {type(e).__name__}: {e}"
-    return truncate(result, config.max_output, chosen.truncate_mode)
+    output_limit = config.max_output if max_output is None else max_output
+    return truncate(result, output_limit, chosen.truncate_mode)
 
 
 def brief(raw_args: str) -> str:

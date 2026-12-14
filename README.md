@@ -3,6 +3,10 @@
 A small coding agent for the terminal, running on Groq. It can read, find, search, and edit
 files, run shell commands, inspect diffs, undo edits, and manage context cleanly.
 
+<p align="center">
+  <img src="docs/images/first-run.png" alt="Faraday Harness on first run: the logo, current model, project folder, and an empty prompt" width="820">
+</p>
+
 ```sh
 export GROQ_MY_API_KEY="..."
 uv run faraday-harness                     # chat

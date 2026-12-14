@@ -8,6 +8,11 @@ from faraday_harness.core.approvals import ApprovalPolicy
 from faraday_harness.core.client import APIError
 from faraday_harness.storage.history import EditHistory
 
+TIGHT_TPM_THRESHOLD = 16_000
+TPM_CONTEXT_RATIO = 0.70
+MIN_EFFECTIVE_CONTEXT = 1_000
+MIN_EFFECTIVE_OUTPUT = 2_000
+
 
 class Agent:
     def __init__(self, config, client, ui, messages=(), *, policy=None, history=None):
@@ -20,6 +25,34 @@ class Agent:
         self.prompt_tokens = 0
         self.completion_tokens = 0
         self.last_prompt_tokens = 0
+        self.last_turn_completed_steps = False
+
+    def _model_tpm_limit(self) -> int | None:
+        getter = getattr(self.client, "token_limit", None)
+        if not callable(getter):
+            return None
+        limit = getter(self.config.model)
+        return limit if isinstance(limit, int) and limit > 0 else None
+
+    def context_budget(self) -> int:
+        """Effective context budget, capped by the model's observed TPM limit when smaller."""
+        configured = getattr(self.config, "max_context_tokens", 64_000)
+        tpm = self._model_tpm_limit()
+        if tpm is None:
+            return configured
+        tpm_budget = max(MIN_EFFECTIVE_CONTEXT, int(tpm * TPM_CONTEXT_RATIO))
+        return min(configured, tpm_budget)
+
+    def _effective_max_output(self) -> int:
+        configured = getattr(self.config, "max_output", 8_000)
+        tpm = self._model_tpm_limit()
+        if tpm is None:
+            return configured
+        return min(configured, max(MIN_EFFECTIVE_OUTPUT, int(tpm * 0.5)))
+
+    def _prefer_local_compaction(self) -> bool:
+        tpm = self._model_tpm_limit()
+        return tpm is not None and tpm <= TIGHT_TPM_THRESHOLD
 
     def send(self, text: str) -> None:
         """Answer one user message.
@@ -30,22 +63,36 @@ class Agent:
         """
         turn_start = len(self.messages)
         self.history.begin_turn()
-        self.messages.append({"role": "user", "content": text})
+        user_message = {"role": "user", "content": text}
+        self.messages.append(user_message)
+        self.last_turn_completed_steps = False
         try:
             self._loop()
         except BaseException:  # including Ctrl-C
             # Only drop the user turn if no tool step completed; otherwise keep
             # completed steps so conversation history stays aligned with disk edits.
-            if len(self.messages) == turn_start + 1:
-                del self.messages[turn_start:]
+            if not self.last_turn_completed_steps:
+                if len(self.messages) == turn_start + 1:
+                    del self.messages[turn_start:]
+                elif self.messages and self.messages[-1] is user_message:
+                    self.messages.pop()
             raise
 
     def compact(self, focus: str = "") -> str:
         """Compact older conversation history to free context window."""
         self.ui.busy("Compacting")
         try:
+            budget = self.context_budget()
+            max_transcript_chars = min(
+                compaction.DEFAULT_MAX_TRANSCRIPT_CHARS,
+                max(2_000, int(budget * compaction.CHARS_PER_TOKEN * 0.55)),
+            )
             compacted, note = compaction.compact_messages(
-                self.client, self.config.model, self.messages, focus=focus
+                self.client,
+                self.config.model,
+                self.messages,
+                focus=focus,
+                max_transcript_chars=max_transcript_chars,
             )
         finally:
             self.ui.stop()
@@ -53,7 +100,9 @@ class Agent:
         self.last_prompt_tokens = 0
         return note
 
-    def _maybe_auto_compact(self, system_text: str, *, force: bool = False) -> bool:
+    def _maybe_auto_compact(
+        self, system_text: str, tool_schemas: list[dict] = (), *, force: bool = False
+    ) -> bool:
         if not force and not getattr(self.config, "auto_compact", True):
             return False
         self.ui.busy("Compacting context")
@@ -63,9 +112,11 @@ class Agent:
                 self.config.model,
                 self.messages,
                 system_text=system_text,
-                max_context_tokens=getattr(self.config, "max_context_tokens", 64_000),
+                tools=list(tool_schemas) if tool_schemas else None,
+                max_context_tokens=self.context_budget(),
                 last_prompt_tokens=self.last_prompt_tokens,
                 force=force,
+                prefer_local=self._prefer_local_compaction(),
             )
         finally:
             self.ui.stop()
@@ -94,7 +145,7 @@ class Agent:
                     attempt == 0
                     and getattr(self.config, "auto_compact", True)
                     and compaction.is_context_overflow(e)
-                    and self._maybe_auto_compact(system["content"], force=True)
+                    and self._maybe_auto_compact(system["content"], tool_schemas, force=True)
                 ):
                     self.ui.note("context limit hit; compacted and retrying")
                     continue
@@ -117,7 +168,7 @@ class Agent:
         failed_calls: dict[tuple[str, str], int] = {}
 
         for _ in range(self.config.max_steps):
-            self._maybe_auto_compact(system["content"])
+            self._maybe_auto_compact(system["content"], tool_schemas)
             reply = self._call_model(system, tool_schemas, on_reasoning)
 
             if reply.prompt_tokens:
@@ -139,6 +190,7 @@ class Agent:
                 self.messages.append(
                     {"role": "tool", "tool_call_id": call["id"], "content": output}
                 )
+            self.last_turn_completed_steps = True
 
         self.ui.note(f"stopped after {self.config.max_steps} steps; say 'continue' to go on")
 
@@ -153,6 +205,7 @@ class Agent:
                 self.ui.tool,
                 policy=self.policy,
                 history=self.history,
+                max_output=self._effective_max_output(),
             )
         finally:
             self.ui.stop()

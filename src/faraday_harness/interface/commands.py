@@ -44,7 +44,8 @@ def list_models(client, ui) -> list[str]:
 def usage_text(agent) -> str:
     base = f"{agent.prompt_tokens:,} tokens in, {agent.completion_tokens:,} out"
     if agent.last_prompt_tokens:
-        budget = getattr(agent.config, "max_context_tokens", 0)
+        budget_fn = getattr(agent, "context_budget", None)
+        budget = budget_fn() if callable(budget_fn) else getattr(agent.config, "max_context_tokens", 0)
         if budget > 0:
             pct = min(100, round(agent.last_prompt_tokens * 100 / budget))
             return f"{base} (ctx {agent.last_prompt_tokens:,}/{budget:,}, {pct}%)"

@@ -75,6 +75,11 @@ def _download(url):
                 if response.status in REDIRECTS and response.getheader("Location"):
                     url = urljoin(url, response.getheader("Location"))
                     continue
+                if response.status in (404, 410):
+                    raise ValueError(
+                        f"HTTP {response.status}: Page unavailable. "
+                        "Use web_search to find a current URL instead of retrying this one."
+                    )
                 if response.status != 200:
                     raise ValueError(f"HTTP {response.status} fetching page.")
                 mime = response.headers.get_content_type()

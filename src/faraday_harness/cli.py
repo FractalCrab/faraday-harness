@@ -15,7 +15,7 @@ from faraday_harness.storage import sessions
 
 def ask(agent: Agent, session: Path, text: str) -> bool:
     """Send one message and save the chat. Returns False if it failed."""
-    before = len(agent.messages)
+    before = list(agent.messages)
     failed = False
     try:
         agent.send(text)
@@ -23,12 +23,12 @@ def ask(agent: Agent, session: Path, text: str) -> bool:
         agent.ui.error(str(e))
         failed = True
     except KeyboardInterrupt:
-        if len(agent.messages) > before:
+        if getattr(agent, "last_turn_completed_steps", False) or len(agent.messages) > len(before):
             agent.ui.error("Interrupted. Earlier completed tool steps were kept in the chat.")
         else:
             agent.ui.error("Interrupted. That message was dropped from the chat.")
         failed = True
-    if len(agent.messages) > before:
+    if agent.messages and agent.messages != before:
         try:
             sessions.save(session, agent.config.root, agent.messages)
         except OSError as e:

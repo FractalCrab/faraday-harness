@@ -177,3 +177,130 @@ def test_auto_compaction_rejects_unhelpful_summary():
     messages = [{"role": "user", "content": "task"}, {"role": "assistant", "content": "ok"}] * 5
     client = _FakeClient([Reply(text="long summary " * 100)])
     assert compaction.auto_compact(client, "m", messages, force=True) == (messages, None)
+
+
+def test_oversized_tpm_429_triggers_overflow_detection():
+    assert compaction.is_context_overflow(
+        APIError("HTTP 429: Groq rate limit (tokens per minute), limit 6000, used 0, requested 6850")
+    )
+    assert not compaction.is_context_overflow(
+        APIError("HTTP 429: Groq rate limit (tokens per minute), limit 8000, used 7000, requested 4600")
+    )
+    assert not compaction.is_context_overflow(
+        APIError("HTTP 429: Groq rate limit (tokens per day), limit 6000, used 5000, requested 7000")
+    )
+
+
+def test_tight_tpm_model_compacts_locally_without_burning_summary_tokens(tmp_path):
+    class _TightTPMClient(_FakeClient):
+        def __init__(self, responses, limit):
+            super().__init__(responses)
+            self._limit = limit
+
+        def token_limit(self, model):
+            return self._limit
+
+    # Build a 34-message history similar to a long session on openai/gpt-oss-20b (8k TPM).
+    history = []
+    for i in range(17):
+        history.append({"role": "user", "content": f"question {i} " + "x" * 160})
+        history.append({"role": "assistant", "content": f"answer {i} " + "y" * 160})
+
+    # First call fails with 413 (8000 TPM) -> agent trims locally (NO summary API call!) -> retries -> succeeds.
+    client = _TightTPMClient(
+        [
+            APIError("HTTP 413: Request too large (TPM): Limit 8000, Requested 9200"),
+            Reply(text="Cloudy, 12C in London."),
+        ],
+        limit=8_000,
+    )
+    config = Config(api_key="k", root=tmp_path, model="openai/gpt-oss-20b", max_context_tokens=64_000)
+    agent = Agent(config, client, PlainUI(), history)
+    agent.send("weather in london")
+
+    # Only 2 API calls: the failed 413 and the successful retry (no 3rd LLM summarization call!).
+    assert len(client.calls) == 2
+    assert agent.messages[-1]["content"] == "Cloudy, 12C in London."
+    assert len(agent.messages) < len(history)
+    assert agent.context_budget() == 5_600
+
+
+def test_force_overflow_recovery_prunes_tool_outputs_without_llm_call(tmp_path):
+    history = [
+        {"role": "user", "content": "check python docs"},
+        *_tool_step(1, "Source: https://docs.python.org/\n" + "z" * 6000),
+        *_tool_step(2, "Source: https://docs.python.org/lazy\n" + "w" * 6000),
+    ]
+    client = _FakeClient(
+        [
+            APIError("HTTP 413: Request too large"),
+            Reply(text="It is 11C and overcast in London."),
+        ]
+    )
+    config = Config(api_key="k", root=tmp_path, max_context_tokens=64_000)
+    agent = Agent(config, client, PlainUI(), history)
+    agent.send("weather in london")
+
+    # Pruning the two 6000-char earlier tool results recovered with zero summarization calls.
+    assert len(client.calls) == 2
+    assert agent.messages[-1]["content"] == "It is 11C and overcast in London."
+    assert "[pruned earlier tool output" in agent.messages[2]["content"]
+    assert "[pruned earlier tool output" in agent.messages[4]["content"]
+
+
+def test_rollback_drops_failed_user_turn_even_after_compaction(tmp_path):
+    import pytest
+
+    history = [
+        {"role": "user", "content": f"earlier {i} " + "a" * 300}
+        if i % 2 == 0
+        else {"role": "assistant", "content": f"reply {i} " + "b" * 300}
+        for i in range(10)
+    ]
+    # First call hits 413 -> compacts -> retry fails with transient 429 -> failed user prompt is popped!
+    client = _FakeClient(
+        [
+            APIError("HTTP 413: Request too large"),
+            Reply(text="Short summary."),
+            APIError("HTTP 429: Groq rate limit (tokens per minute), limit 8000, used 7500, requested 2000"),
+        ]
+    )
+    agent = Agent(Config(api_key="k", root=tmp_path), client, PlainUI(), history)
+    with pytest.raises(APIError, match="429"):
+        agent.send("weather in london")
+    assert all(m.get("content") != "weather in london" for m in agent.messages)
+    assert "[Earlier conversation summary]" in agent.messages[0]["content"]
+
+
+def test_estimate_tokens_counts_tool_schemas():
+    msgs = [{"role": "user", "content": "hi"}]
+    sample_tools = [{"type": "function", "function": {"name": "foo", "description": "x" * 400}}]
+    without_tools = compaction.estimate_tokens(msgs)
+    with_tools = compaction.estimate_tokens(msgs, tools=sample_tools)
+    assert with_tools >= without_tools + 100
+
+
+def test_cli_ask_saves_session_after_compaction_shrinks_history(tmp_path):
+    from faraday_harness import cli
+    from faraday_harness.storage import sessions
+
+    history = [
+        {"role": "user", "content": f"earlier {i} " + "a" * 300}
+        if i % 2 == 0
+        else {"role": "assistant", "content": f"reply {i} " + "b" * 300}
+        for i in range(12)
+    ]
+    client = _FakeClient(
+        [
+            APIError("HTTP 413: Request too large"),
+            Reply(text="Compact summary."),
+            Reply(text="Done."),
+        ]
+    )
+    session_path = tmp_path / "session.json"
+    agent = Agent(Config(api_key="k", root=tmp_path), client, PlainUI(), history)
+    assert cli.ask(agent, session_path, "weather in london") is True
+    assert session_path.exists()
+    saved = sessions.load(session_path)
+    assert saved[-1]["content"] == "Done."
+    assert len(saved) < len(history)
