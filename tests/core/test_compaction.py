@@ -1,8 +1,10 @@
 """Tests for context compaction: pruning, multi/mid-turn summarization, auto-compact, and overflow recovery."""
 
+import pytest
+
 from faraday_harness.config import Config
 from faraday_harness.core import compaction
-from faraday_harness.core.agent import Agent
+from faraday_harness.core.agent import STOPPED_NOTE, Agent
 from faraday_harness.core.client import APIError, Reply
 from faraday_harness.interface.plain import PlainUI
 
@@ -15,7 +17,7 @@ class _FakeClient:
     def chat(self, model, messages, tools, on_text, **kwargs):
         self.calls.append({"model": model, "messages": messages, "tools": tools})
         item = self.responses.pop(0)
-        if isinstance(item, Exception):
+        if isinstance(item, BaseException):
             raise item
         if item.text:
             on_text(item.text)
@@ -147,8 +149,6 @@ def test_agent_recovers_from_context_overflow(tmp_path):
 
 
 def test_rate_limits_do_not_trigger_context_recovery(tmp_path):
-    import pytest
-
     for error in (
         "HTTP 429: Rate limit reached on tokens per minute. Limit 8000 tokens",
         "HTTP 429: too many tokens",
@@ -165,8 +165,6 @@ def test_rate_limits_do_not_trigger_context_recovery(tmp_path):
 
 
 def test_rate_limited_summary_preserves_history():
-    import pytest
-
     messages = [{"role": "user", "content": "task"}, {"role": "assistant", "content": "ok"}] * 5
     client = _FakeClient([APIError("HTTP 429: tokens per minute")])
     with pytest.raises(APIError, match="429"):
@@ -249,8 +247,6 @@ def test_force_overflow_recovery_prunes_tool_outputs_without_llm_call(tmp_path):
 
 
 def test_rollback_drops_failed_user_turn_even_after_compaction(tmp_path):
-    import pytest
-
     history = [
         {"role": "user", "content": f"earlier {i} " + "a" * 300}
         if i % 2 == 0
@@ -270,6 +266,20 @@ def test_rollback_drops_failed_user_turn_even_after_compaction(tmp_path):
         agent.send("weather in london")
     assert all(m.get("content") != "weather in london" for m in agent.messages)
     assert "[Earlier conversation summary]" in agent.messages[0]["content"]
+
+
+@pytest.mark.parametrize("problem", [APIError("HTTP 500: down"), KeyboardInterrupt()])
+def test_stopped_turn_is_closed_after_a_completed_tool_step(tmp_path, problem):
+    step = {"id": "c1", "type": "function", "function": {"name": "list_files", "arguments": "{}"}}
+    client = _FakeClient([Reply(tool_calls=[step]), problem, Reply(text="Cloudy.")])
+    agent = Agent(Config(api_key="k", root=tmp_path), client, PlainUI())
+    with pytest.raises(type(problem)):
+        agent.send("play a song")
+    assert [m["role"] for m in agent.messages] == ["user", "assistant", "tool", "assistant"]
+    assert agent.messages[-1]["content"] == STOPPED_NOTE
+
+    agent.send("weather")
+    assert [m["content"] for m in agent.messages[-2:]] == ["weather", "Cloudy."]
 
 
 def test_estimate_tokens_counts_tool_schemas():

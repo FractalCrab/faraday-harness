@@ -126,7 +126,8 @@ def test_failed_turn_is_dropped_but_completed_steps_preserved(groq):
     )
     assert (groq.work / "kept.txt").read_text() == "hi"
     roles = [m["role"] for m in groq.sent[1:]]
-    assert roles == ["user", "assistant", "tool", "user"]
+    # The assistant note closes the stopped turn, so "follow up" is answered on its own.
+    assert roles == ["user", "assistant", "tool", "assistant", "user"]
 
 
 def test_commands_and_coding_workflows(groq):

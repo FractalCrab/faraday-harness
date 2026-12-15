@@ -12,6 +12,7 @@ TIGHT_TPM_THRESHOLD = 16_000
 TPM_CONTEXT_RATIO = 0.70
 MIN_EFFECTIVE_CONTEXT = 1_000
 MIN_EFFECTIVE_OUTPUT = 2_000
+STOPPED_NOTE = "(This request was stopped before I could finish it.)"
 
 
 class Agent:
@@ -76,6 +77,9 @@ class Agent:
                     del self.messages[turn_start:]
                 elif self.messages and self.messages[-1] is user_message:
                     self.messages.pop()
+            else:
+                # Close the turn, or the model would answer it along with the next message.
+                self.messages.append({"role": "assistant", "content": STOPPED_NOTE})
             raise
 
     def compact(self, focus: str = "") -> str:
