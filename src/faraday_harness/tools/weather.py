@@ -10,7 +10,7 @@ from faraday_harness.tools.registry import tool
     "Get current weather and a 1-7 day forecast for a city or 'lat,lon' coordinates "
     "(uses Open-Meteo; no API key required).",
     category="web",
-    location="City name (e.g. 'Tokyo', 'London') or 'lat,lon' coordinates",
+    location="City name or 'lat,lon' coordinates. If the user gave no place, ask; never assume one",
     units="Temperature units: 'celsius' or 'fahrenheit' (default 'celsius')",
     days="Number of forecast days, 1-7 (default 1)",
 )
