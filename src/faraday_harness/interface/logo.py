@@ -53,55 +53,65 @@ def blend(start, end, amount):
     return tuple(round(a + (b - a) * amount) for a, b in zip(start, end))
 
 
-def cell_color(row, column, spark):
-    """Color one cell, given how many steps the spark has taken."""
+def cell_color(row, column, spark, loop=False):
+    """Color one cell, given how many steps the spark has taken. A looping spark laps the cage."""
+
+    def steps_behind(start):
+        behind = spark - start
+        return behind % len(PATH) if loop and behind >= 0 else behind
+
     if (row, column) in STEP:
-        behind = spark - STEP[row, column]
+        behind = steps_behind(STEP[row, column])
         return UNLIT if behind < 0 else blend(SPARK, WIRE, behind / TRAIL)
-    behind = spark - column  # a letter lights up as the spark passes above it
+    behind = steps_behind(column)  # a letter lights up as the spark passes above it
     settled = blend(LEFT, RIGHT, column / WIDTH)
     return UNLIT if behind < 0 else blend(SPARK, settled, behind / GLOW)
 
 
-def draw(progress, info=()):
-    """Draw the logo at a point in the animation, from 0 to 1, with text beside it."""
+def draw(progress, info=(), loop=False):
+    """Draw the logo with text beside it. Progress runs from 0 to 1, or onwards in a loop."""
     spark = progress * (len(PATH) + TRAIL)
     lines = []
     for row, characters in enumerate(CAGE):
         line = Text(no_wrap=True, overflow="ellipsis")
         for column, character in enumerate(characters):
-            red, green, blue = cell_color(row, column, spark)
+            red, green, blue = cell_color(row, column, spark, loop)
             line.append(character, f"rgb({red},{green},{blue})")
         if row < len(info):
             line.append("  ").append_text(info[row])
         lines.append(line)
+    if loop:
+        lines.append(Text("Ctrl-C to stop", "dim"))
     return Group(*lines)
 
 
-def show(console, info):
-    """Print the logo, animated unless that is turned off or does not suit the terminal."""
+def show(console, info, loop=False):
+    """Print the logo, animated unless that is turned off or does not suit the terminal.
+
+    With loop, the animation runs until Ctrl-C.
+    """
     if console.width < WIDTH + 24:  # too narrow for text beside the logo
         if console.width >= WIDTH:
-            play(console, ())
+            play(console, (), loop)
         for line in info:
             console.print(line, no_wrap=True, overflow="ellipsis")
     else:
-        play(console, info)
+        play(console, info, loop)
 
 
-def play(console, info):
+def play(console, info, loop=False):
     setting = os.environ.get("FARADAY_ANIMATION", "").strip().lower()
     if not console.is_terminal or console.no_color or setting in ("off", "0", "false", "no"):
         console.print(draw(1, info))
         return
     with (
         quiet_keys(),
-        Live(draw(0, info), console=console, auto_refresh=False) as live,
+        Live(draw(0, info, loop), console=console, auto_refresh=False) as live,
     ):
         started = time.monotonic()
         try:
-            while (progress := (time.monotonic() - started) / SECONDS) < 1:
-                live.update(draw(progress, info), refresh=True)
+            while (progress := (time.monotonic() - started) / SECONDS) < 1 or loop:
+                live.update(draw(progress, info, loop), refresh=True)
                 time.sleep(1 / FRAMES_PER_SECOND)
         except KeyboardInterrupt:
             pass  # Ctrl-C skips to the end

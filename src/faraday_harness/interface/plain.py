@@ -57,7 +57,7 @@ class PlainUI:
 
     # Used by the command line
 
-    def welcome(self, model, root):
+    def welcome(self, model, root, loop=False):
         print(f"{model} in {root}\n/help lists commands")
 
     def replay(self, question, answer):

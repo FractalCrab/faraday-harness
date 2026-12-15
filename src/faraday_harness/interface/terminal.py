@@ -182,15 +182,15 @@ class TerminalUI:
 
     # Used by the command line
 
-    def welcome(self, model, root):
+    def welcome(self, model, root, loop=False):
         folder = str(root).replace(str(Path.home()), "~", 1)
         info = [
-            Text("Faraday Harness", "bold"),
+            Text("Faraday", "bold"),
             Text(printable(model), "cyan"),
             Text(printable(folder), "dim"),
             Text("/help for commands, @ for files", "dim"),
         ]
-        logo.show(self.console, info)
+        logo.show(self.console, info, loop)
 
     def replay(self, question, answer):
         self.console.print()

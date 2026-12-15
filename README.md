@@ -4,7 +4,7 @@ A small coding agent for the terminal, running on Groq. It can read, find, searc
 files, run shell commands, inspect diffs, undo edits, and manage context cleanly.
 
 <p align="center">
-  <img src="docs/images/first-run.png" alt="Faraday Harness on first run: the logo, current model, project folder, and an empty prompt" width="820">
+  <img src="docs/images/first-run.png" alt="Faraday on first run: the logo, current model, project folder, and an empty prompt" width="820">
 </p>
 
 ```sh
@@ -39,7 +39,7 @@ At an approval prompt you can answer `y` (once), `a` (always this session for wo
 or simple commands), Enter/`n` (no), or type what to do instead.
 
 `/help` lists commands: `/model`, `/models`, `/usage`, `/compact`, `/diff`, `/undo`, `/plan`,
-`/reasoning`, `/sessions`, `/clear`, `/help`, `/exit`.
+`/reasoning`, `/sessions`, `/clear`, `/logo`, `/help`, `/exit`.
 
 Project instructions in `AGENTS.md`, `CLAUDE.md`, or `.faraday-harness.md` at the workspace root
 are loaded into the system prompt automatically.

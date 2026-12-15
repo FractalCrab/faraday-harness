@@ -20,6 +20,7 @@ COMMANDS = {
     "/reasoning": "show or set reasoning effort (low, medium, high, off)",
     "/sessions": "list recent chats in this folder, or switch with /sessions <n>",
     "/clear": "start a new chat",
+    "/logo": "play the logo animation until Ctrl-C",
     "/help": "show this list",
     "/exit": "quit (or Ctrl-D)",
 }
@@ -78,6 +79,12 @@ def handle(text: str, agent, state: CommandState) -> bool | None:
         return False
     if command == "/help":
         ui.info("\n".join(f"{name:<11} {meaning}" for name, meaning in COMMANDS.items()))
+        return True
+    if command == "/logo":
+        try:
+            ui.welcome(agent.config.model, agent.config.root, loop=True)
+        except KeyboardInterrupt:
+            pass  # a second Ctrl-C while the animation is closing
         return True
     if command == "/clear":
         agent.messages.clear()
