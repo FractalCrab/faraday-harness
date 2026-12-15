@@ -22,6 +22,17 @@ It works on the folder you start it in. To use it from any folder:
 uv tool install --editable ~/faraday-harness
 ```
 
+### Example
+
+Asking for a small Streamlit app outside the starting folder. Faraday searches the web, shows
+the diff and asks before writing the file, then waits and retries when it hits Groq's rate limit.
+
+<p align="center">
+  <img src="docs/images/example-streamlit.png" alt="Faraday building a Streamlit app: web searches, an approval prompt with a diff for app.py, rate-limit retries, and a closing summary" width="820">
+</p>
+
+### Using the chat
+
 In a chat, Enter sends, Alt-Enter adds a line, Up recalls earlier messages, and Tab completes
 `/` commands and `@path` workspace files. Ctrl-C stops the current answer and Ctrl-D quits.
 At an approval prompt you can answer `y` (once), `a` (always this session for workspace edits
