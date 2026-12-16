@@ -6,19 +6,20 @@ from tempfile import TemporaryDirectory
 from faraday_harness.storage import sessions
 
 
-def _model_path() -> Path:
-    return sessions.folder().parent / "model"
+def _model_path(provider: str) -> Path:
+    name = "model" if provider == "groq" else f"model-{provider}"
+    return sessions.folder().parent / name
 
 
-def saved_model() -> str:
+def saved_model(provider: str = "groq") -> str:
     try:
-        return _model_path().read_text(encoding="utf-8").strip()
+        return _model_path(provider).read_text(encoding="utf-8").strip()
     except (OSError, UnicodeError):
         return ""
 
 
-def save_model(model: str | None) -> None:
-    path = _model_path()
+def save_model(model: str | None, provider: str = "groq") -> None:
+    path = _model_path(provider)
     if model is None:
         path.unlink(missing_ok=True)
         return

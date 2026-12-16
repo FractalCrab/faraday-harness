@@ -6,7 +6,32 @@ from pathlib import Path
 
 from faraday_harness.storage import preferences
 
-API_KEY_VAR = "GROQ_MY_API_KEY"
+
+@dataclass(frozen=True)
+class Provider:
+    name: str  # shown to people
+    key_var: str
+    base_url: str
+    model: str
+    model_var: str
+
+
+PROVIDERS = {
+    "groq": Provider(
+        name="Groq",
+        key_var="GROQ_MY_API_KEY",
+        base_url="https://api.groq.com/openai/v1",
+        model="openai/gpt-oss-120b",
+        model_var="GROQ_MODEL",
+    ),
+    "ollama": Provider(
+        name="Ollama Cloud",
+        key_var="OLLAMA_API_KEY",
+        base_url="https://ollama.com/v1",
+        model="gpt-oss:120b",
+        model_var="OLLAMA_MODEL",
+    ),
+}
 REASONING_LEVELS = ("low", "medium", "high")
 
 
@@ -49,8 +74,9 @@ def _validate_reasoning(value: str | None) -> str | None:
 class Config:
     api_key: str = field(repr=False)
     root: Path  # paths outside this folder need approval
-    model: str = "openai/gpt-oss-120b"
-    base_url: str = "https://api.groq.com/openai/v1"
+    provider: str = "groq"
+    model: str = PROVIDERS["groq"].model
+    base_url: str = PROVIDERS["groq"].base_url
     auto_approve: bool = False
     auto_edit: bool = False  # auto-approve file writes/edits inside root
     read_only: bool = False  # plan mode: disable mutating & shell tools
@@ -61,8 +87,9 @@ class Config:
     auto_compact: bool = True
 
     @classmethod
-    def default_model(cls) -> str:
-        return _env_first("GROQ_MODEL") or cls.model
+    def default_model(cls, provider: str = "groq") -> str:
+        chosen = PROVIDERS[provider]
+        return _env_first(chosen.model_var) or chosen.model
 
     @classmethod
     def from_env(
@@ -70,6 +97,7 @@ class Config:
         model: str | None = None,
         auto_approve: bool = False,
         *,
+        provider: str | None = None,
         auto_edit: bool = False,
         read_only: bool = False,
         max_steps: int | None = None,
@@ -78,9 +106,16 @@ class Config:
         auto_compact: bool = True,
         reasoning_effort: str | None = None,
     ) -> "Config":
-        api_key = os.environ.get(API_KEY_VAR, "").strip()
+        provider = (provider or _env_first("FARADAY_PROVIDER") or cls.provider).lower()
+        if provider not in PROVIDERS:
+            raise ValueError(f"The provider must be {' or '.join(PROVIDERS)}, got {provider!r}")
+        chosen = PROVIDERS[provider]
+        api_key = _env_first(chosen.key_var)
         if not api_key:
-            raise ValueError(f"{API_KEY_VAR} is not set. Run: export {API_KEY_VAR}=...")
+            raise ValueError(f"{chosen.key_var} is not set. Run: export {chosen.key_var}=...")
+        base_url = chosen.base_url
+        if provider == "groq":
+            base_url = os.environ.get("GROQ_BASE_URL") or base_url
         resolved_steps = (
             max_steps
             if max_steps is not None
@@ -112,8 +147,9 @@ class Config:
         return cls(
             api_key=api_key,
             root=Path.cwd().resolve(),
-            model=model or preferences.saved_model() or cls.default_model(),
-            base_url=os.environ.get("GROQ_BASE_URL") or cls.base_url,
+            provider=provider,
+            model=model or preferences.saved_model(provider) or cls.default_model(provider),
+            base_url=base_url,
             auto_approve=auto_approve,
             auto_edit=auto_edit,
             read_only=read_only,

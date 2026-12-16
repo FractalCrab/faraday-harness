@@ -5,9 +5,9 @@ import signal
 import sys
 from pathlib import Path
 
-from faraday_harness.config import REASONING_LEVELS, Config
+from faraday_harness.config import PROVIDERS, REASONING_LEVELS, Config
 from faraday_harness.core.agent import Agent
-from faraday_harness.core.client import APIError, GroqClient
+from faraday_harness.core.client import APIError, make_client
 from faraday_harness.interface import commands
 from faraday_harness.interface.plain import make_ui
 from faraday_harness.storage import sessions
@@ -82,6 +82,9 @@ def parse_args():
     parser.add_argument("prompt", nargs="*", help="answer this and exit; omit to chat")
     parser.add_argument("-m", "--model", help="model id")
     parser.add_argument(
+        "--provider", choices=[*PROVIDERS], help="where the model runs (default groq)"
+    )
+    parser.add_argument(
         "-c", "--continue", dest="resume", action="store_true",
         help="carry on the last chat from this folder",
     )  # fmt: skip
@@ -133,6 +136,7 @@ def main():
         config = Config.from_env(
             args.model,
             args.yes,
+            provider=args.provider,
             auto_edit=args.auto_edit,
             read_only=args.plan,
             max_steps=args.max_steps,
@@ -143,7 +147,7 @@ def main():
     except ValueError as e:
         sys.exit(str(e))
     ui = make_ui(sessions.folder().parent / "history", root=config.root)
-    client = GroqClient(config.api_key, config.base_url, ui.note)
+    client = make_client(config, ui.note)
     if args.models:
         sys.exit(0 if commands.list_models(client, ui) else 1)
 

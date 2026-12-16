@@ -1,4 +1,4 @@
-"""Talks to the Groq API over HTTP, with streaming (including reasoning) and retries."""
+"""Talks to Groq or Ollama Cloud over HTTP, with streaming (including reasoning) and retries."""
 
 import http.client
 import json
@@ -8,6 +8,9 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from typing import ClassVar
+
+from faraday_harness.config import PROVIDERS
 
 MAX_RETRIES = 4
 MAX_WAIT = 60  # seconds; give up rather than wait longer than this
@@ -99,9 +102,9 @@ def _retry_wait(headers, detail: str) -> float | None:
     return raw_wait
 
 
-def _rate_limit_message(detail: str) -> str:
+def _rate_limit_message(detail: str, provider: str = "Groq") -> str:
     """Show quota details without echoing organization identifiers or raw JSON."""
-    message = "HTTP 429: Groq rate limit"
+    message = f"HTTP 429: {provider} rate limit"
     quota = re.search(
         r"\b(?:tokens|requests) per (?:minute|day|hour)\b|\b(?:TPM|RPM|TPD|RPD)\b",
         detail,
@@ -137,6 +140,9 @@ class Reply:
 
 
 class GroqClient:
+    name = "Groq"
+    extra_body: ClassVar[dict] = {}  # added to every chat request
+
     def __init__(self, api_key, base_url, note=lambda text: print(text, file=sys.stderr)):
         self.api_key = api_key
         self.base_url = base_url
@@ -175,7 +181,7 @@ class GroqClient:
         on_reasoning=None,
     ):
         """Stream one reply, passing text to on_text and reasoning to on_reasoning."""
-        body = {"model": model, "messages": messages, "stream": True}
+        body = {"model": model, "messages": messages, "stream": True, **self.extra_body}
         if tools:
             body["tools"] = tools
         if reasoning_effort:
@@ -223,7 +229,7 @@ class GroqClient:
             if model and (parsed_limit := _extract_tpm_limit(detail, e.code)):
                 self.tpm_limits[model] = parsed_limit
             if e.code == 429:
-                message = _rate_limit_message(detail)
+                message = _rate_limit_message(detail, self.name)
                 if _is_oversized_tpm_request(detail):
                     raise APIError(message) from None
                 wait = _retry_wait(e.headers, detail)
@@ -256,6 +262,18 @@ class GroqClient:
             time.sleep(wait)
 
 
+class OllamaClient(GroqClient):
+    """Ollama Cloud, which speaks the same API but reports usage only when asked."""
+
+    name = PROVIDERS["ollama"].name
+    extra_body: ClassVar[dict] = {"stream_options": {"include_usage": True}}
+
+
+def make_client(config, note=lambda text: print(text, file=sys.stderr)):
+    kind = OllamaClient if config.provider == "ollama" else GroqClient
+    return kind(config.api_key, config.base_url, note)
+
+
 def read_stream(lines, on_text, on_reasoning=None):
     """Build a Reply from server-sent events.
 
@@ -273,7 +291,7 @@ def read_stream(lines, on_text, on_reasoning=None):
                 break
             chunk = json.loads(data)
             if chunk.get("error"):
-                problem = f"Error from Groq: {json.dumps(chunk['error'])[:500]}"
+                problem = f"Error from the model: {json.dumps(chunk['error'])[:500]}"
                 raise Retryable(problem)
             usage = chunk.get("usage") or (chunk.get("x_groq") or {}).get("usage")
             if usage:

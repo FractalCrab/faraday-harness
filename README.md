@@ -1,6 +1,6 @@
 # faraday-harness
 
-A small coding agent for the terminal, running on Groq. It can read, find, search, and edit
+A small coding agent for the terminal, running on Groq or Ollama Cloud. It can read, find, search, and edit
 files, run shell commands, inspect diffs, undo edits, and manage context cleanly.
 
 <p align="center">
@@ -21,6 +21,20 @@ It works on the folder you start it in. To use it from any folder:
 ```sh
 uv tool install --editable ~/faraday-harness
 ```
+
+### Ollama Cloud
+
+Faraday uses Groq unless you choose Ollama Cloud. Nothing needs installing, but it is billed per
+token. Create a key at https://ollama.com/settings/keys.
+
+```sh
+export OLLAMA_API_KEY="..."
+uv run faraday-harness --provider ollama            # gpt-oss:120b by default
+uv run faraday-harness --provider ollama --models   # list the cloud models
+export FARADAY_PROVIDER=ollama                      # make it the default
+```
+
+Each provider keeps its own saved `/model`.
 
 ### Example
 
@@ -46,11 +60,11 @@ are loaded into the system prompt automatically.
 
 Use `/model <id>` to save your default across projects and restarts. Run `/model` to see
 the active model. The `-m` flag overrides the saved choice for one run. Use `/model reset`
-to clear the saved choice and return to `GROQ_MODEL` or the built-in default.
+to clear the saved choice and return to `GROQ_MODEL` (or `OLLAMA_MODEL`) or the built-in default.
 
-Settings can be configured via flags (`-m`, `--auto-edit`, `--plan`, `--max-steps`,
+Settings can be configured via flags (`-m`, `--provider`, `--auto-edit`, `--plan`, `--max-steps`,
 `--max-context`, `--no-auto-compact`, `--reasoning`, `--yes`) or environment variables
-(`GROQ_MODEL`, `FARADAY_MAX_STEPS`, `FARADAY_MAX_OUTPUT`, `FARADAY_MAX_CONTEXT`,
+(`FARADAY_PROVIDER`, `GROQ_MODEL`, `OLLAMA_MODEL`, `FARADAY_MAX_STEPS`, `FARADAY_MAX_OUTPUT`, `FARADAY_MAX_CONTEXT`,
 `FARADAY_REASONING_EFFORT`, `FARADAY_SEARCH_PROVIDER`, `EXA_API_KEY`,
 `SEARXNG_URL`).
 
@@ -98,7 +112,7 @@ Use `section` to select a heading and its subsections, for example `section="Rel
 - File changes, shell commands, and any access outside the starting folder need your
   approval. `--auto-edit` skips approval for file edits inside the working directory only;
   `--yes` turns all approvals off.
-- Files inside the starting folder are read and sent to Groq without asking, so avoid
+- Files inside the starting folder are read and sent to Groq or Ollama Cloud without asking, so avoid
   starting it in a folder with secrets, such as your home folder.
 - Chats, including file contents, are saved unencrypted (`0600`) in
   `~/.local/state/faraday-harness/sessions`, and prompt history in
@@ -113,7 +127,7 @@ Use `section` to select a heading and its subsections, for example `section="Rel
 | `core/agent.py` | The loop: call the model, run tools, auto-compact, commit completed steps |
 | `core/context.py` | System prompt, repo/git overview, project instructions, git diff |
 | `core/compaction.py` | Token estimation, tool-output pruning, LLM summary compaction, overflow recovery |
-| `core/client.py` | Groq API, streaming (including reasoning deltas), retries |
+| `core/client.py` | Groq and Ollama Cloud APIs, streaming (including reasoning deltas), retries |
 | `core/approvals.py` | Approval policy and session-scoped permission grants |
 | `storage/history.py` | Per-turn file snapshots for `/undo` |
 | `storage/sessions.py` | Saving, listing, and resuming chats |

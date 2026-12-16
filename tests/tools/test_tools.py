@@ -191,7 +191,8 @@ def test_search_features_and_python_fallback(root, monkeypatch):
 def test_shell_hides_key_and_head_tail_truncation(root, monkeypatch):
     monkeypatch.setenv("GROQ_MY_API_KEY", "secret")
     monkeypatch.setenv("EXA_API_KEY", "secret")
-    result = tools.run_shell(root, "echo [$GROQ_MY_API_KEY$EXA_API_KEY]; echo err >&2; false")
+    monkeypatch.setenv("OLLAMA_API_KEY", "secret")
+    result = tools.run_shell(root, "echo [$GROQ_MY_API_KEY$EXA_API_KEY$OLLAMA_API_KEY]; echo err >&2; false")
     assert result == "exit code 1\n[]\nerr\n"
 
     # Head + tail truncation preserves failure summary at the end

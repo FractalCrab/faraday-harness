@@ -11,7 +11,7 @@ from faraday_harness.tools.paths import shown
 
 COMMANDS = {
     "/model": "show model, save /model <id> across sessions, or /model reset",
-    "/models": "list the models your key can use",
+    "/models": "list the models you can use",
     "/usage": "show tokens used and current context size",
     "/compact": "summarize older turns to free context space (/compact [focus])",
     "/diff": "show git status and uncommitted diff",
@@ -97,9 +97,9 @@ def handle(text: str, agent, state: CommandState) -> bool | None:
             ui.info(agent.config.model)
             return True
         selected = None if arg == "reset" else arg
-        agent.config.model = selected or agent.config.default_model()
+        agent.config.model = selected or agent.config.default_model(agent.config.provider)
         try:
-            preferences.save_model(selected)
+            preferences.save_model(selected, agent.config.provider)
         except OSError as error:
             ui.error(f"Using {agent.config.model} for this session only. Could not save model: {error}")
         else:

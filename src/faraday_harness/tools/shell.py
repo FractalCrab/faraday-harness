@@ -5,10 +5,11 @@ import signal
 import subprocess
 from pathlib import Path
 
-from faraday_harness.config import API_KEY_VAR
+from faraday_harness.config import PROVIDERS
 from faraday_harness.integrations.search_common import EXA_KEY_VAR
 from faraday_harness.tools.registry import tool
 
+SECRETS = {EXA_KEY_VAR, *(p.key_var for p in PROVIDERS.values())}
 SHELL_TIMEOUT = 60
 MAX_SHELL_TIMEOUT = 600
 
@@ -24,7 +25,7 @@ MAX_SHELL_TIMEOUT = 600
 def run_shell(root: Path, command: str, timeout: int = 0) -> str:
     limit = min(timeout, MAX_SHELL_TIMEOUT) if timeout > 0 else SHELL_TIMEOUT
     # API keys are withheld so a command cannot print them into the chat.
-    env = {k: v for k, v in os.environ.items() if k not in (API_KEY_VAR, EXA_KEY_VAR)}
+    env = {k: v for k, v in os.environ.items() if k not in SECRETS}
     process = subprocess.Popen(
         command,
         shell=True,

@@ -89,6 +89,13 @@ class Groq:
         return [m["content"] for m in self.sent if m["role"] == "tool"]
 
 
+@pytest.fixture(autouse=True)
+def default_provider(monkeypatch):
+    """Keep the developer's own provider settings out of the tests."""
+    for name in ("FARADAY_PROVIDER", "OLLAMA_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def groq(tmp_path):
     work = tmp_path / "work"

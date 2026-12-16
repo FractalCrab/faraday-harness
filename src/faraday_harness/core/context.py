@@ -5,6 +5,8 @@ import subprocess
 from datetime import date
 from pathlib import Path
 
+from faraday_harness.config import PROVIDERS
+
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md", ".faraday-harness.md")
 MAX_INSTRUCTION_CHARS = 12_000
 MAX_TOP_LEVEL_ENTRIES = 30
@@ -12,7 +14,7 @@ GIT_TIMEOUT = 2
 
 BASE_SYSTEM = """You are Faraday, a concise coding assistant running in a terminal.
 Your name is Faraday. If asked who you are, say "I'm Faraday", never ChatGPT or another assistant.
-If asked which model you run on, answer truthfully: you are Faraday, running on {model} through Groq.
+If asked which model you run on, answer truthfully: you are Faraday, running on {model} through {provider}.
 Working directory: {root}
 Platform: {platform}
 Today's date: {today}
@@ -130,12 +132,13 @@ def workspace_overview(root: Path) -> str:
 
 
 def build_system_prompt(
-    root: Path, *, model: str = "an open model", read_only: bool = False
+    root: Path, *, model: str = "an open model", provider: str = "groq", read_only: bool = False
 ) -> str:
     """Construct the full system prompt for the current workspace and mode."""
     overview = workspace_overview(root)
     prompt = BASE_SYSTEM.format(
         model=model,
+        provider=PROVIDERS[provider].name,
         root=root,
         platform=f"{platform.system()} {platform.machine()}",
         today=f"{date.today():%A %Y-%m-%d}",

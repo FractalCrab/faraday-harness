@@ -166,6 +166,7 @@ class Agent:
             "content": context.build_system_prompt(
                 self.config.root,
                 model=self.config.model,
+                provider=self.config.provider,
                 read_only=self.config.read_only,
             ),
         }
