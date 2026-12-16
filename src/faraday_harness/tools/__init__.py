@@ -8,7 +8,7 @@ Submodules:
 - editing.py:  write_file, edit_file, multi_edit
 - shell.py:    run_shell
 - weather.py:  get_weather (wraps standalone faraday_harness.integrations.weather)
-- web_search.py: web_search via DDGS or SearXNG
+- web_search.py: web_search via Exa, DDGS or SearXNG
 - web_fetch.py: read public pages as Markdown
 """
 

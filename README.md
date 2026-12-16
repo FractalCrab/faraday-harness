@@ -51,12 +51,21 @@ to clear the saved choice and return to `GROQ_MODEL` or the built-in default.
 Settings can be configured via flags (`-m`, `--auto-edit`, `--plan`, `--max-steps`,
 `--max-context`, `--no-auto-compact`, `--reasoning`, `--yes`) or environment variables
 (`GROQ_MODEL`, `FARADAY_MAX_STEPS`, `FARADAY_MAX_OUTPUT`, `FARADAY_MAX_CONTEXT`,
-`FARADAY_REASONING_EFFORT`, `FARADAY_SEARCH_PROVIDER`, `SEARXNG_URL`).
+`FARADAY_REASONING_EFFORT`, `FARADAY_SEARCH_PROVIDER`, `EXA_API_KEY`,
+`SEARXNG_URL`).
 
 ### Web search
 
-Both `web_search` and `faraday-search` default to DDGS. No key or local server is needed.
-DDGS sends queries to external search engines, which may rate-limit requests.
+Both `web_search` and `faraday-search` use [Exa](https://exa.ai) when `EXA_API_KEY` is set, and
+DDGS otherwise. DDGS needs no key, but it reads public search engines, which often answer
+automated requests with a captcha. Exa is an API, so it avoids this.
+
+```sh
+export EXA_API_KEY="..."                   # create one at https://dashboard.exa.ai
+```
+
+Each Exa search uses credits from your account. Queries are sent to whichever provider is used.
+Set `FARADAY_SEARCH_PROVIDER` to `exa`, `ddgs` or `searxng` to choose one yourself.
 Use general search or news and optionally filter by day, month or year.
 
 ```sh
@@ -121,7 +130,8 @@ Use `section` to select a heading and its subsections, for example `section="Rel
 | `tools/web_search.py` | `web_search` harness adapter |
 | `integrations/search.py` | Provider selection and `faraday-search` CLI |
 | `integrations/search_common.py` | Shared result types and formatting |
-| `integrations/ddgs.py` | Default text and news search |
+| `integrations/exa.py` | Text and news search with an Exa key |
+| `integrations/ddgs.py` | Text and news search without a key |
 | `integrations/searxng.py` | Optional SearXNG client |
 | `interface/logo.py` | Animated startup logo and spinner (`FARADAY_ANIMATION=off` disables the startup animation) |
 | `interface/terminal.py` | Terminal UI (Rich live Markdown, `@file` & `/` completion) |

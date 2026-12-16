@@ -12,7 +12,7 @@ from faraday_harness.tools.registry import tool
 
 
 @tool(
-    "Search the web using DDGS by default or configured SearXNG.",
+    "Search the web. Returns titles, URLs and short snippets.",
     category="web",
     query="Search query string",
     limit=f"Maximum number of results to return, 1-{MAX_LIMIT} (default {DEFAULT_LIMIT})",

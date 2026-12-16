@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 
+EXA_KEY_VAR = "EXA_API_KEY"
 DEFAULT_TIMEOUT = 15
 DEFAULT_LIMIT = 8
 MAX_LIMIT = 20

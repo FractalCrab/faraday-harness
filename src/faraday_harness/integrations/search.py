@@ -7,11 +7,19 @@ import sys
 from faraday_harness.integrations import searxng
 from faraday_harness.integrations.search_common import (
     DEFAULT_LIMIT,
+    EXA_KEY_VAR,
     MAX_LIMIT,
     VALID_TIME_RANGES,
     SearchReport,
     format_results,
 )
+
+
+def default_provider() -> str:
+    """Use the configured provider, else Exa when it has a key, else DDGS."""
+    if chosen := os.getenv("FARADAY_SEARCH_PROVIDER", "").strip():
+        return chosen
+    return "exa" if os.getenv(EXA_KEY_VAR, "").strip() else "ddgs"
 
 
 def search_web(
@@ -26,7 +34,7 @@ def search_web(
     base_url: str | None = None,
 ) -> SearchReport:
     if provider is None:
-        provider = "searxng" if base_url else os.getenv("FARADAY_SEARCH_PROVIDER", "ddgs")
+        provider = "searxng" if base_url else default_provider()
     provider = provider.strip().lower()
     if provider == "searxng":
         return searxng.search_web(
@@ -38,23 +46,28 @@ def search_web(
             engines=engines,
             base_url=base_url,
         )
-    if provider != "ddgs":
-        raise ValueError("FARADAY_SEARCH_PROVIDER must be ddgs or searxng.")
+    if provider not in ("exa", "ddgs"):
+        raise ValueError("FARADAY_SEARCH_PROVIDER must be exa, ddgs or searxng.")
     if language or engines or base_url:
         raise ValueError("--language, --engines and --url require --provider searxng.")
-    from faraday_harness.integrations.ddgs import search_web as ddgs_search
+    if provider == "exa":
+        from faraday_harness.integrations import exa as chosen
+    else:
+        from faraday_harness.integrations import ddgs as chosen
 
-    return ddgs_search(query, limit=limit, categories=categories, time_range=time_range)
+    return chosen.search_web(query, limit=limit, categories=categories, time_range=time_range)
 
 
 def main(argv: list[str] | None = None, *, provider: str | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="faraday-search",
-        description="Search the web using DDGS (default) or SearXNG.",
+        description="Search the web using Exa (default with EXA_API_KEY), DDGS or SearXNG.",
     )
     if provider is None:
         parser.add_argument(
-            "--provider", choices=("ddgs", "searxng"), help="Override FARADAY_SEARCH_PROVIDER"
+            "--provider",
+            choices=("exa", "ddgs", "searxng"),
+            help="Override FARADAY_SEARCH_PROVIDER",
         )
     parser.add_argument("query", nargs="+", help="Search query")
     parser.add_argument(
@@ -68,7 +81,7 @@ def main(argv: list[str] | None = None, *, provider: str | None = None) -> int:
         "-c",
         "--categories",
         default="",
-        help="DDGS: general or news. SearXNG: e.g. 'general', 'it', 'news', 'science'",
+        help="Exa and DDGS: general or news. SearXNG: e.g. 'general', 'it', 'news', 'science'",
     )
     parser.add_argument(
         "-t",

@@ -73,6 +73,7 @@ class Groq:
             "XDG_STATE_HOME": str(self.state),
         }
         env.pop("GROQ_MODEL", None)
+        env.pop("EXA_API_KEY", None)
         return subprocess.run(
             [sys.executable, "-m", "faraday_harness", *args],
             check=False, input=stdin, env=env, cwd=self.work, capture_output=True, text=True, timeout=60,
