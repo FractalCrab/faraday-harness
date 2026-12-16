@@ -12,6 +12,7 @@ TIGHT_TPM_THRESHOLD = 16_000
 TPM_CONTEXT_RATIO = 0.70
 MIN_EFFECTIVE_CONTEXT = 1_000
 MIN_EFFECTIVE_OUTPUT = 2_000
+MAX_FAILED_COMMANDS = 3  # in a row, before run_shell is turned off for the turn
 STOPPED_NOTE = "(This request was stopped before I could finish it.)"
 
 
@@ -27,6 +28,7 @@ class Agent:
         self.completion_tokens = 0
         self.last_prompt_tokens = 0
         self.last_turn_completed_steps = False
+        self.failed_commands = 0  # shell commands that failed in a row this turn
 
     def _model_tpm_limit(self) -> int | None:
         getter = getattr(self.client, "token_limit", None)
@@ -170,6 +172,7 @@ class Agent:
         tool_schemas = tools.schemas(read_only=self.config.read_only)
         on_reasoning = getattr(self.ui, "reasoning", None)
         failed_calls: dict[tuple[str, str], int] = {}
+        self.failed_commands = 0
 
         for _ in range(self.config.max_steps):
             self._maybe_auto_compact(system["content"], tool_schemas)
@@ -200,6 +203,15 @@ class Agent:
 
     def _run(self, function: dict, failed_calls: dict[tuple[str, str], int]) -> str:
         name, arguments = function["name"], function["arguments"]
+        if name == "run_shell" and self.failed_commands >= MAX_FAILED_COMMANDS:
+            self.ui.tool(name, tools.brief(arguments))
+            self.ui.stop()
+            output = (
+                f"Error: run_shell is off for this turn after {self.failed_commands} failed "
+                "commands in a row. Tell the user what you tried and why it failed."
+            )
+            self.ui.result(output)
+            return output
         try:
             output = tools.run(
                 self.config,
@@ -221,8 +233,40 @@ class Agent:
                     "\n[Note: This exact call already failed. Fix the parameter names/values "
                     "or answer the user directly instead of repeating it.]"
                 )
+        output += self._count_failed_commands(name, output)
         self.ui.result(output)
         return output
+
+    def _count_failed_commands(self, name: str, output: str) -> str:
+        """Track failed shell commands in a row, and return any note to add for the model."""
+        chosen = tools.TOOLS.get(name)
+        if output.startswith("The user declined") or not chosen:
+            return ""
+        if name != "run_shell":
+            if chosen.category == "edit" and not output.startswith("Error:"):
+                self.failed_commands = 0  # something changed, so trying again makes sense
+            return ""
+        if not _command_failed(output):
+            self.failed_commands = 0
+            return ""
+        self.failed_commands += 1
+        if self.failed_commands >= MAX_FAILED_COMMANDS:
+            return (
+                f"\n[Note: {self.failed_commands} commands in a row have failed, so run_shell is "
+                "off for this turn. Tell the user what you tried and why it failed.]"
+            )
+        if self.failed_commands > 1:
+            return (
+                f"\n[Note: {self.failed_commands} commands in a row have failed. Do not guess "
+                "another variation. Work out the cause first, or tell the user what is wrong.]"
+            )
+        return ""
+
+
+def _command_failed(output: str) -> bool:
+    return output.startswith(("Error:", "Stopped after")) or (
+        output.startswith("exit code ") and not output.startswith("exit code 0\n")
+    )
 
 
 def _canonical_args(raw_args: str) -> str:
