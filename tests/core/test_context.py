@@ -26,3 +26,8 @@ def test_context_instructions_and_git_diff(tmp_path):
     diff_out = context.git_diff(tmp_path)
     assert "-print('hi')" in diff_out and "+print('bye')" in diff_out
     assert "Git:" in context.workspace_overview(tmp_path)
+
+
+def test_prompt_says_apps_can_be_opened(tmp_path):
+    prompt = context.build_system_prompt(tmp_path)
+    assert "open and control apps" in prompt and "run_shell" in prompt
