@@ -1,5 +1,7 @@
 """Keyless text and news search via DDGS."""
 
+import time
+
 from ddgs import DDGS
 from ddgs.exceptions import DDGSException
 
@@ -14,6 +16,26 @@ from faraday_harness.integrations.search_common import (
 TIMES = {"": None, "day": "d", "month": "m", "year": "y"}
 # Brave is left out: it hides result addresses behind relative /go/ links that cannot be opened.
 TEXT_BACKENDS = "duckduckgo,mojeek,startpage,yahoo,wikipedia,grokipedia"
+RETRY_PAUSE = 2  # seconds
+# DDGS reports bot checks and captchas the same way as a search with no matches.
+NO_RESULTS = "No results found."
+MAYBE_BLOCKED = (
+    "No results. The search engines may be blocking automated requests, so this does not mean "
+    "nothing exists. Do not keep rewording the query; say that search is unavailable for now."
+)
+
+
+def _rows(query: str, category: str, options: dict) -> list[dict]:
+    """Run one search. An empty list means no matches, or that every engine blocked us."""
+    try:
+        client = DDGS(timeout=DEFAULT_TIMEOUT)
+        if category == "news":
+            return client.news(query, **options)
+        return client.text(query, backend=TEXT_BACKENDS, **options)
+    except DDGSException as exc:
+        if str(exc) == NO_RESULTS:
+            return []
+        raise ValueError(f"DDGS search failed: {exc}") from exc
 
 
 def search_web(
@@ -32,17 +54,13 @@ def search_web(
         raise ValueError("time_range must be day, month or year.")
     limit = max(1, min(int(limit), MAX_LIMIT))
     report = SearchReport(query)
-    try:
-        client = DDGS(timeout=DEFAULT_TIMEOUT)
-        options = {"max_results": limit, "timelimit": TIMES[time_range]}
-        if category == "news":
-            rows = client.news(query, **options)
-        else:
-            rows = client.text(query, backend=TEXT_BACKENDS, **options)
-    except DDGSException as exc:
-        if str(exc) == "No results found.":
-            return report
-        raise ValueError(f"DDGS search failed: {exc}") from exc
+    options = {"max_results": limit, "timelimit": TIMES[time_range]}
+    rows = _rows(query, category, options)
+    if not rows:
+        time.sleep(RETRY_PAUSE)
+        rows = _rows(query, category, options)
+    if not rows:
+        raise ValueError(MAYBE_BLOCKED)
 
     seen = set()
     for row in rows:
@@ -61,6 +79,6 @@ def search_web(
         )
         if len(report.results) >= limit:
             break
-    if rows and not report.results:
+    if not report.results:
         raise ValueError("DDGS search returned no usable links. Try again later or use SearXNG.")
     return report
