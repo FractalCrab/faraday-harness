@@ -2,19 +2,22 @@
 
 Two-tier strategy keeps long coding sessions within the model's context budget:
 1. Micro-compaction: trims oversized older tool outputs with zero extra API calls.
-2. Summary compaction: summarizes older turns (or earlier tool steps in a long turn)
-   into a structured handoff message while keeping the most recent exchange intact.
+2. Summary compaction: replaces older turns (or earlier tool steps in a long turn) with a
+   factual record (see digest.py), plus a model-written summary unless the model's token
+   limit is tight. The most recent exchange stays intact.
 """
 
 import json
 import re
 
+from faraday_harness.core import digest
 from faraday_harness.core.client import APIError
 
 CHARS_PER_TOKEN = 4
 PRUNE_RATIO = 0.65  # start pruning old tool outputs at 65% of context budget
 COMPACT_RATIO = 0.80  # trigger LLM summarization at 80% of context budget
 DEFAULT_MAX_TRANSCRIPT_CHARS = 24_000
+DIGEST_RATIO = 0.35  # share of the space for messages that the factual record may use
 
 COMPACT_PROMPT = """Summarize this conversation so another coding assistant can seamlessly continue.
 Include:
@@ -104,10 +107,8 @@ def prune_tool_outputs(
     for index, msg in enumerate(messages):
         if index < cutoff and msg.get("role") == "tool":
             content = str(msg.get("content", ""))
-            if len(content) > max_chars:
-                first_line = content.splitlines()[0][:120] if content.splitlines() else ""
-                summary = f"[pruned earlier tool output ({len(content)} chars): {first_line}]"
-                pruned.append({**msg, "content": summary})
+            if len(content) > max_chars and not digest.is_stub(content):
+                pruned.append({**msg, "content": digest.stub(content)})
                 continue
         pruned.append(msg)
     return pruned
@@ -139,6 +140,14 @@ def _find_cut(messages: list[dict], keep_recent: int) -> int:
     return 0
 
 
+def _clip(text: str, limit: int) -> str:
+    """Keep the start and the end, where errors and test results usually are."""
+    if len(text) <= limit:
+        return text
+    half = limit // 2
+    return f"{text[:half]}\n[... {len(text) - 2 * half} characters omitted ...]\n{text[-half:]}"
+
+
 def _build_transcript(older: list[dict], max_chars: int) -> str:
     """Render older messages into a bounded plain-text transcript for summarization."""
     parts: list[str] = []
@@ -152,7 +161,9 @@ def _build_transcript(older: list[dict], max_chars: int) -> str:
             )
             content = f"{content}\n[called tools: {called}]".strip()
         if content:
-            parts.append(f"{role}: {content[:2000]}")
+            if not content.startswith(digest.PREFIX):  # an earlier summary is kept whole
+                content = _clip(content, 2000)
+            parts.append(f"{role}: {content}")
     transcript = "\n\n".join(parts)
     if len(transcript) > max_chars:
         head = max_chars // 3
@@ -165,12 +176,28 @@ def _build_transcript(older: list[dict], max_chars: int) -> str:
     return transcript
 
 
+def _digest_chars(older: list[dict], max_tokens: int | None) -> int:
+    """Limit the record to its share of the space, and to half of the messages it replaces.
+
+    An earlier record counts in full, or facts would fade with every compaction.
+    """
+    fresh = [m for m in older if not digest.is_record(m)]
+    carried = sum(len(m["content"]) for m in older if digest.is_record(m))
+    limits = [
+        digest.DEFAULT_MAX_CHARS,
+        carried + estimate_tokens(fresh) * CHARS_PER_TOKEN // 2,
+    ]
+    if max_tokens is not None:
+        limits.append(int(max_tokens * CHARS_PER_TOKEN * DIGEST_RATIO))
+    return max(300, min(limits))
+
+
 def _wrap_summary(summary_text: str, recent: list[dict]) -> list[dict]:
     """Combine a summary handoff with recent messages while preserving valid role alternation."""
-    summary_msg = {"role": "user", "content": f"[Earlier conversation summary]\n{summary_text}"}
+    summary_msg = {"role": "user", "content": summary_text}
     if recent and recent[0].get("role") == "assistant":
         return [summary_msg, *recent]
-    ack = {"role": "assistant", "content": "Understood. I have the context from earlier."}
+    ack = {"role": "assistant", "content": digest.ACK}
     return [summary_msg, ack, *recent]
 
 
@@ -182,8 +209,14 @@ def compact_messages(
     keep_recent: int = 4,
     focus: str = "",
     max_transcript_chars: int = DEFAULT_MAX_TRANSCRIPT_CHARS,
+    pruned: list[dict] | None = None,
+    max_tokens: int | None = None,
 ) -> tuple[list[dict], str]:
-    """Summarize older messages via the model, keeping the most recent exchange intact."""
+    """Summarize older messages via the model, keeping the most recent exchange intact.
+
+    pruned is the same list with long tool outputs shortened. The kept messages come from
+    it, while the model still summarizes the full ones.
+    """
     if not messages:
         return [], "Nothing to compact."
 
@@ -199,8 +232,8 @@ def compact_messages(
             f"Pruned large tool outputs (~{before_tokens:,} -> ~{after_tokens:,} tokens).",
         )
 
-    older = prune_tool_outputs(messages[:cut], keep_recent=0, max_chars=800)
-    recent = messages[cut:]
+    older = messages[:cut]
+    recent = (pruned or messages)[cut:]
     transcript = _build_transcript(older, max_transcript_chars)
 
     system_prompt = COMPACT_PROMPT
@@ -213,7 +246,9 @@ def compact_messages(
     ]
     reply = client.chat(model, summary_request, [], lambda _text: None)
     summary_text = reply.text.strip() or "(empty summary)"
-    compacted = _wrap_summary(summary_text, recent)
+    max_chars = _digest_chars(older, max_tokens) + len(summary_text)
+    record = digest.build(older, recent, notes=summary_text, max_chars=max_chars)
+    compacted = _wrap_summary(record, recent)
     after_tokens = estimate_tokens(compacted)
     summary_note = (
         f"Compacted {len(messages)} messages down to {len(compacted)} "
@@ -222,12 +257,10 @@ def compact_messages(
     return compacted, summary_note
 
 
-def _build_local_trim(pruned: list[dict], cut: int) -> list[dict]:
-    notice = (
-        f"[Earlier {cut} messages were trimmed locally to stay within the context limit. "
-        "Re-read files if you need details from earlier in the session.]"
-    )
-    return _wrap_summary(notice, pruned[cut:])
+def _build_local_trim(pruned: list[dict], cut: int, max_tokens: int | None) -> list[dict]:
+    older, recent = pruned[:cut], pruned[cut:]
+    record = digest.build(older, recent, max_chars=_digest_chars(older, max_tokens))
+    return _wrap_summary(record, recent)
 
 
 def emergency_trim(
@@ -238,7 +271,7 @@ def emergency_trim(
     cut = _find_cut(pruned, keep_recent)
     if cut == 0:
         return pruned
-    result = _build_local_trim(pruned, cut)
+    result = _build_local_trim(pruned, cut, max_tokens)
     if max_tokens is not None and estimate_tokens(result) > max_tokens:
         for later_cut in _safe_cut_points(pruned):
             if later_cut <= cut:
@@ -246,7 +279,7 @@ def emergency_trim(
             tighter = prune_tool_outputs(
                 pruned, keep_recent=max(1, len(pruned) - later_cut), max_chars=250
             )
-            result = _build_local_trim(tighter, later_cut)
+            result = _build_local_trim(tighter, later_cut, max_tokens)
             if estimate_tokens(result) <= max_tokens:
                 break
     return result
@@ -326,9 +359,11 @@ def auto_compact(
         compacted, note = compact_messages(
             client,
             model,
-            working,
+            messages,
             keep_recent=4,
             max_transcript_chars=max_transcript_chars,
+            pruned=working,
+            max_tokens=target_msg_tokens,
         )
     except APIError as error:
         if not is_context_overflow(error):
@@ -350,4 +385,7 @@ def auto_compact(
     # Avoid discarding conversation details for negligible estimated savings.
     if estimate_tokens(compacted) * 100 > estimate_tokens(messages) * 95:
         return list(messages), None
+    if estimate_tokens(compacted) > target_msg_tokens:
+        # Large recent messages remain. Trim them now, or every step would summarize again.
+        compacted = emergency_trim(compacted, keep_recent=2, max_tokens=target_msg_tokens)
     return compacted, f"auto-compacted: {note}"

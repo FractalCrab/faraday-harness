@@ -97,7 +97,8 @@ in the instance's `settings.yml`. The default endpoint is `http://localhost:8080
 
 Context compaction runs automatically when a session approaches `--max-context` (pruning
 old tool outputs first, then summarizing earlier turns, and recovering if an API overflow
-occurs). You can also trigger it manually at any time with `/compact` or `/compact <focus>`.
+occurs). Your requests, the files changed and command results are recorded without a model
+call, so they survive even when older messages are dropped. You can also trigger it manually at any time with `/compact` or `/compact <focus>`.
 
 ### Reading webpages
 
@@ -127,6 +128,7 @@ Use `section` to select a heading and its subsections, for example `section="Rel
 | `core/agent.py` | The loop: call the model, run tools, auto-compact, commit completed steps |
 | `core/context.py` | System prompt, repo/git overview, project instructions, git diff |
 | `core/compaction.py` | Token estimation, tool-output pruning, LLM summary compaction, overflow recovery |
+| `core/digest.py` | Factual record of older messages (requests, files changed, command results) kept by compaction |
 | `core/client.py` | Groq and Ollama Cloud APIs, streaming (including reasoning deltas), retries |
 | `core/approvals.py` | Approval policy and session-scoped permission grants |
 | `storage/history.py` | Per-turn file snapshots for `/undo` |
@@ -149,6 +151,7 @@ Use `section` to select a heading and its subsections, for example `section="Rel
 | `integrations/searxng.py` | Optional SearXNG client |
 | `interface/logo.py` | Animated startup logo and spinner (`FARADAY_ANIMATION=off` disables the startup animation) |
 | `interface/terminal.py` | Terminal UI (Rich live Markdown, `@file` & `/` completion) |
+| `interface/formulas.py` | Shows LaTeX formulas in answers as readable text |
 | `interface/common.py` | Shared output escaping and approval parsing |
 | `interface/plain.py` | Plain output, for pipes and scripts |
 | `config.py` | Settings and validation |

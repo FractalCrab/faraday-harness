@@ -19,28 +19,32 @@ from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.styles import Style
 from rich.console import Console, Group
 from rich.live import Live
-from rich.markdown import CodeBlock, Markdown
+from rich.markdown import CodeBlock, Markdown, TextElement
+from rich.padding import Padding
 from rich.panel import Panel
 from rich.progress import Progress, TextColumn, TimeElapsedColumn
 from rich.segment import Segment
 from rich.syntax import Syntax
 from rich.text import Text
 
-from faraday_harness.interface import logo
+from faraday_harness.interface import formulas, logo
 from faraday_harness.interface.common import parse_answer, printable
 from faraday_harness.tools.paths import list_workspace_files
 
 RESULT_LINES = 5
+FORMULAS = {"$$": "$$", r"\[": r"\]"}  # how a formula on its own lines starts and ends
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
 _EXIT_CODE = re.compile(r"^exit code (\d+)$")
 _AT_MENTION = re.compile(r"(?:^|\s)@([^\s]*)$")
 # html=False shows HTML tags as text; Rich would otherwise drop them.
-PARSER = MarkdownIt("commonmark", {"html": False}).enable(["strikethrough", "table"])
+PARSER = formulas.add_to(
+    MarkdownIt("commonmark", {"html": False}).enable(["strikethrough", "table"])
+)
 PROMPT_STYLE = Style.from_dict({"bottom-toolbar": "noreverse ansibrightblack"})
 
 
 def _is_failure(output: str) -> bool:
-    if output.startswith(("Error", "The user declined", "Stopped after")):
+    if output.startswith(("Error", "Stopped after")):
         return True
     first = output.splitlines()[0] if output else ""
     if match := _EXIT_CODE.match(first):
@@ -123,7 +127,9 @@ class TerminalUI:
         (name, summary), self.current = self.current, ("", "")
         lines = printable(output).splitlines()
         failed = _is_failure(output)
-        if failed:
+        if output.startswith("The user declined"):
+            detail = "declined"
+        elif failed:
             detail = "failed"
             if name == "web_fetch" and (status := re.search(r"HTTP [0-9]{3}\b", lines[0])):
                 detail = status.group()
@@ -315,8 +321,19 @@ class PlainCodeBlock(CodeBlock):
         yield Syntax(code, self.lexer_name, theme="ansi_dark", word_wrap=True)
 
 
+class Formula(TextElement):
+    """A formula on its own line, already converted to text."""
+
+    def __rich_console__(self, console, options):
+        yield Padding(self.text, (0, 0, 0, 4), expand=False)
+
+
 class Answer(Markdown):
-    elements = Markdown.elements | {"fence": PlainCodeBlock, "code_block": PlainCodeBlock}
+    elements = Markdown.elements | {
+        "fence": PlainCodeBlock,
+        "code_block": PlainCodeBlock,
+        "formula": Formula,
+    }
 
 
 def render(text):
@@ -329,12 +346,12 @@ def render(text):
 def split_blocks(text):
     """Split Markdown into (finished blocks, the part that may still change).
 
-    Blocks end at a blank line, except inside a code fence or when the next line
-    is indented and so may belong to the same list item.
+    Blocks end at a blank line, except inside a code fence or a formula, or when the
+    next line is indented and so may belong to the same list item.
     """
-    fence, blank, position, end = None, False, 0, 0
+    fence, formula, blank, position, end = None, None, False, 0, 0
     for line in text.splitlines(keepends=True):
-        if blank and fence is None and line.strip() and not line[0].isspace():
+        if blank and fence is None and formula is None and line.strip() and not line[0].isspace():
             end = position
         if line.endswith("\n"):
             marker = FENCE.match(line)
@@ -342,6 +359,15 @@ def split_blocks(text):
                 fence = marker[1] if marker else None
             elif marker and marker[1].startswith(fence) and line.strip() == marker[1]:
                 fence = None
+        if fence is None:
+            start = line.strip()[:2]
+            if formula is None and start in FORMULAS:
+                formula = FORMULAS[start]
+                line_rest = line.strip()[2:]
+            else:
+                line_rest = line
+            if formula and formula in line_rest:
+                formula = None
         blank = not line.strip()
         position += len(line)
     return text[:end], text[end:]

@@ -31,3 +31,4 @@ def test_context_instructions_and_git_diff(tmp_path):
 def test_prompt_says_apps_can_be_opened(tmp_path):
     prompt = context.build_system_prompt(tmp_path)
     assert "open and control apps" in prompt and "run_shell" in prompt
+    assert "Never open an app or browser unless the user asked" in prompt
