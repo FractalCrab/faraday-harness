@@ -1,0 +1,13 @@
+usage: weather [-h] [-u {celsius,fahrenheit,metric,imperial}] [-d DAYS]
+               location [location ...]
+
+Look up current weather and forecast using Open-Meteo (no API key needed).
+
+positional arguments:
+  location              City name (e.g. 'Tokyo') or 'lat,lon'
+
+options:
+  -h, --help            show this help message and exit
+  -u, --units {celsius,fahrenheit,metric,imperial}
+                        Temperature/wind units (default: celsius)
+  -d, --days DAYS       Forecast days, 1-7 (default: 1)

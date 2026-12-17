@@ -1,0 +1,19 @@
+[package]
+name = "faraday-harness"
+version = "0.3.0"
+edition = "2024"
+default-run = "faraday-harness"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+regex = "1"
+libc = "0.2"
+chrono = "0.4"
+tempfile = "3"
+tokio = {version = "1", features = ["rt","macros","time","signal","process","io-util","net"]}
+reqwest = {version = "0.13", default-features = false, features = ["rustls","json","stream","query"]}
+anyhow = "1"
+clap = "4"
+signal-hook = "0.3"
+shlex = "2"
+glob = "0.3"

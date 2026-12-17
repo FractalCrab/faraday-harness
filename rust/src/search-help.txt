@@ -1,0 +1,27 @@
+usage: faraday-search [-h] [--provider {exa,ddgs,searxng}] [-n LIMIT]
+                      [-c CATEGORIES] [-t {,day,month,year}] [-l LANGUAGE]
+                      [-e ENGINES] [--url URL]
+                      query [query ...]
+
+Search the web using Exa (default with EXA_API_KEY), DDGS or SearXNG.
+
+positional arguments:
+  query                 Search query
+
+options:
+  -h, --help            show this help message and exit
+  --provider {exa,ddgs,searxng}
+                        Override FARADAY_SEARCH_PROVIDER
+  -n, --limit LIMIT     Maximum results to return, 1-20 (default: 8)
+  -c, --categories CATEGORIES
+                        Exa and DDGS: general or news. SearXNG: e.g.
+                        'general', 'it', 'news', 'science'
+  -t, --time-range {,day,month,year}
+                        Optional recency filter: day, month, or year
+  -l, --language LANGUAGE
+                        SearXNG only: language code (e.g. 'en', 'all')
+  -e, --engines ENGINES
+                        SearXNG only: comma-separated engines (e.g.
+                        'duckduckgo,wikipedia')
+  --url URL             Select SearXNG with this base URL (default:
+                        $SEARXNG_URL or http://localhost:8080)

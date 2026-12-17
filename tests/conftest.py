@@ -10,6 +10,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 
+def harness_command():
+    binary = os.environ.get("FARADAY_TEST_BINARY")
+    return [os.path.abspath(binary)] if binary else [sys.executable, "-m", "faraday_harness"]
+
+
 def say(*pieces, usage=None):
     chunks = [{"choices": [{"delta": {"content": p, "reasoning": "hmm"}}]} for p in pieces]
     end = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
@@ -75,7 +80,7 @@ class Groq:
         env.pop("GROQ_MODEL", None)
         env.pop("EXA_API_KEY", None)
         return subprocess.run(
-            [sys.executable, "-m", "faraday_harness", *args],
+            [*harness_command(), *args],
             check=False, input=stdin, env=env, cwd=self.work, capture_output=True, text=True, timeout=60,
         )  # fmt: skip
 

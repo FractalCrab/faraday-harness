@@ -1,0 +1,15 @@
+{
+  "/model": "show model, save /model <id> across sessions, or /model reset",
+  "/models": "list the models you can use",
+  "/usage": "show tokens used and current context size",
+  "/compact": "summarize older turns to free context space (/compact [focus])",
+  "/diff": "show git status and uncommitted diff",
+  "/undo": "revert file edits from the last turn",
+  "/plan": "toggle read-only plan mode (disables edits and shell)",
+  "/reasoning": "show or set reasoning effort (low, medium, high, off)",
+  "/sessions": "list recent chats in this folder, or switch with /sessions <n>",
+  "/clear": "start a new chat",
+  "/logo": "play the logo animation until Ctrl-C",
+  "/help": "show this list",
+  "/exit": "quit (or Ctrl-D)"
+}

@@ -1,0 +1,312 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "write_file",
+      "description": "Create or overwrite a text file, creating missing directories. Use edit_file for partial edits.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Relative, absolute or ~/ path. Outside paths trigger approval automatically."
+          },
+          "content": {
+            "type": "string",
+            "description": "Full file content"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "edit_file",
+      "description": "Replace exact text in a file. Set replace_all=true to replace every occurrence.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path"
+          },
+          "old_text": {
+            "type": "string",
+            "description": "Exact text to replace (must occur once unless replace_all is true)"
+          },
+          "new_text": {
+            "type": "string",
+            "description": "Replacement text"
+          },
+          "replace_all": {
+            "type": "boolean",
+            "description": "Replace all occurrences when true (default false)"
+          }
+        },
+        "required": [
+          "path",
+          "old_text",
+          "new_text"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "multi_edit",
+      "description": "Apply multiple ordered edits to one file atomically in a single step.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path"
+          },
+          "edits": {
+            "description": "Ordered list of {old_text, new_text, replace_all?} edits",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "old_text": {
+                  "type": "string",
+                  "description": "Exact text to replace"
+                },
+                "new_text": {
+                  "type": "string",
+                  "description": "Replacement text"
+                },
+                "replace_all": {
+                  "type": "boolean",
+                  "description": "Replace all matches of old_text when true"
+                }
+              },
+              "required": [
+                "old_text",
+                "new_text"
+              ]
+            }
+          }
+        },
+        "required": [
+          "path",
+          "edits"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_files",
+      "description": "List a folder.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Folder path, default is the working directory"
+          }
+        },
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "read_file",
+      "description": "Read a text file with 1-based line numbers (`line: text`). Use start_line and end_line to read a specific slice.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "File path"
+          },
+          "start_line": {
+            "type": "integer",
+            "description": "First line to read, counted from 1 (default 1)"
+          },
+          "end_line": {
+            "type": "integer",
+            "description": "Last line to read inclusive, or 0 for the rest of the file (default 0)"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "find_files",
+      "description": "Recursively find files matching a glob pattern (skips .gitignore and build/cache dirs).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "description": "Glob pattern such as '*.py', '**/*.ts', or 'test_*' (default '*')"
+          },
+          "path": {
+            "type": "string",
+            "description": "Folder to search, default is the working directory"
+          }
+        },
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_files",
+      "description": "Search file contents with a regular expression. Returns path:line: text.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "description": "Regular expression to search for"
+          },
+          "path": {
+            "type": "string",
+            "description": "File or folder to search, default is the working directory"
+          },
+          "glob": {
+            "type": "string",
+            "description": "Optional file glob filter such as '*.py' or 'tests/*.py'"
+          },
+          "ignore_case": {
+            "type": "boolean",
+            "description": "Case-insensitive search when true (default false)"
+          },
+          "context_lines": {
+            "type": "integer",
+            "description": "Lines of context before and after each match, 0-5 (default 0)"
+          }
+        },
+        "required": [
+          "pattern"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "run_shell",
+      "description": "Run a shell command in the working directory (default 60s limit, max 600s).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "Command to run"
+          },
+          "timeout": {
+            "type": "integer",
+            "description": "Optional timeout in seconds (1-600; 0 uses default)"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_weather",
+      "description": "Get current weather and a 1-7 day forecast for a city or 'lat,lon' coordinates (uses Open-Meteo; no API key required).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "type": "string",
+            "description": "City name or 'lat,lon' coordinates. If the user gave no place, ask; never assume one"
+          },
+          "units": {
+            "type": "string",
+            "description": "Temperature units: 'celsius' or 'fahrenheit' (default 'celsius')"
+          },
+          "days": {
+            "type": "integer",
+            "description": "Number of forecast days, 1-7 (default 1)"
+          }
+        },
+        "required": [
+          "location"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "web_fetch",
+      "description": "Read a public webpage as Markdown. Use for known URLs and web_search results.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Public HTTP or HTTPS page URL"
+          },
+          "section": {
+            "type": "string",
+            "description": "Optional case-insensitive substring of a heading to read with its subsections"
+          },
+          "max_chars": {
+            "type": "integer",
+            "description": "Maximum body characters, default 6000, capped at 12000"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "web_search",
+      "description": "Search the web. Returns titles, URLs and short snippets.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search query string"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of results to return, 1-20 (default 8)"
+          },
+          "categories": {
+            "type": "string",
+            "description": "Optional general or news. Other categories require SearXNG."
+          },
+          "time_range": {
+            "type": "string",
+            "description": "Optional recency filter: 'day', 'month', or 'year' (default: all time)"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  }
+]

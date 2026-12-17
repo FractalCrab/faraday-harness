@@ -1,0 +1,33 @@
+usage: faraday-harness [-h] [-m MODEL] [--provider {groq,ollama}] [-c] [--yes]
+                       [--auto-edit] [--plan] [--max-steps MAX_STEPS]
+                       [--max-context MAX_CONTEXT] [--no-auto-compact]
+                       [--reasoning {low,medium,high,off}] [--models]
+                       [prompt ...]
+
+Faraday Harness — a small coding agent
+
+positional arguments:
+  prompt                answer this and exit; omit to chat
+
+options:
+  -h, --help            show this help message and exit
+  -m, --model MODEL     model id
+  --provider {groq,ollama}
+                        where the model runs (default groq)
+  -c, --continue        carry on the last chat from this folder
+  --yes                 skip every approval: file changes, shell commands,
+                        files outside this folder
+  --auto-edit           auto-approve file edits and writes inside the working
+                        directory
+  --plan                start in read-only plan mode (disable edits and shell
+                        commands)
+  --max-steps MAX_STEPS
+                        maximum model/tool steps per user turn (default 25)
+  --max-context MAX_CONTEXT
+                        context token budget before auto-compaction triggers
+                        (default 64000)
+  --no-auto-compact     disable automatic context compaction when approaching
+                        the token budget
+  --reasoning {low,medium,high,off}
+                        reasoning effort for reasoning-capable models
+  --models              list available models and exit

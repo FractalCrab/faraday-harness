@@ -1,0 +1,269 @@
+{
+  "commands": {
+    "/model": "show model, save /model <id> across sessions, or /model reset",
+    "/models": "list the models you can use",
+    "/usage": "show tokens used and current context size",
+    "/compact": "summarize older turns to free context space (/compact [focus])",
+    "/diff": "show git status and uncommitted diff",
+    "/undo": "revert file edits from the last turn",
+    "/plan": "toggle read-only plan mode (disables edits and shell)",
+    "/reasoning": "show or set reasoning effort (low, medium, high, off)",
+    "/sessions": "list recent chats in this folder, or switch with /sessions <n>",
+    "/clear": "start a new chat",
+    "/logo": "play the logo animation until Ctrl-C",
+    "/help": "show this list",
+    "/exit": "quit (or Ctrl-D)"
+  },
+  "tools": [
+    "write_file",
+    "edit_file",
+    "multi_edit",
+    "list_files",
+    "read_file",
+    "find_files",
+    "search_files",
+    "run_shell",
+    "get_weather",
+    "web_fetch",
+    "web_search"
+  ],
+  "plan_tools": [
+    "list_files",
+    "read_file",
+    "find_files",
+    "search_files",
+    "get_weather",
+    "web_fetch",
+    "web_search"
+  ],
+  "cases": [
+    {
+      "name": "welcome-32",
+      "width": 32,
+      "events": [
+        [
+          "welcome",
+          "openai/gpt-oss-120b",
+          "/work/demo"
+        ]
+      ],
+      "stdout": "Faraday\nopenai/gpt-oss-120b\n/work/demo\n/help for commands, @ for files\n",
+      "stderr": ""
+    },
+    {
+      "name": "welcome-33",
+      "width": 33,
+      "events": [
+        [
+          "welcome",
+          "openai/gpt-oss-120b",
+          "/work/demo"
+        ]
+      ],
+      "stdout": "╭───┬───┬───┬───┬───┬───┬───┬───╮\n│  █▀▀ ▄▀█ █▀█ ▄▀█ █▀▄ ▄▀█ █▄█  │\n│  █▀  █▀█ █▀▄ █▀█ █▄▀ █▀█  █   │\n╰───┴───┴───┴───┴───┴───┴───┴───╯\nFaraday\nopenai/gpt-oss-120b\n/work/demo\n/help for commands, @ for files\n",
+      "stderr": ""
+    },
+    {
+      "name": "welcome-56",
+      "width": 56,
+      "events": [
+        [
+          "welcome",
+          "openai/gpt-oss-120b",
+          "/work/demo"
+        ]
+      ],
+      "stdout": "╭───┬───┬───┬───┬───┬───┬───┬───╮\n│  █▀▀ ▄▀█ █▀█ ▄▀█ █▀▄ ▄▀█ █▄█  │\n│  █▀  █▀█ █▀▄ █▀█ █▄▀ █▀█  █   │\n╰───┴───┴───┴───┴───┴───┴───┴───╯\nFaraday\nopenai/gpt-oss-120b\n/work/demo\n/help for commands, @ for files\n",
+      "stderr": ""
+    },
+    {
+      "name": "welcome-57",
+      "width": 57,
+      "events": [
+        [
+          "welcome",
+          "openai/gpt-oss-120b",
+          "/work/demo"
+        ]
+      ],
+      "stdout": "╭───┬───┬───┬───┬───┬───┬───┬───╮  Faraday\n│  █▀▀ ▄▀█ █▀█ ▄▀█ █▀▄ ▄▀█ █▄█  │  openai/gpt-oss-120b\n│  █▀  █▀█ █▀▄ █▀█ █▄▀ █▀█  █   │  /work/demo\n╰───┴───┴───┴───┴───┴───┴───┴───╯  /help for commands, @…\n",
+      "stderr": ""
+    },
+    {
+      "name": "welcome-80",
+      "width": 80,
+      "events": [
+        [
+          "welcome",
+          "openai/gpt-oss-120b",
+          "/work/demo"
+        ]
+      ],
+      "stdout": "╭───┬───┬───┬───┬───┬───┬───┬───╮  Faraday\n│  █▀▀ ▄▀█ █▀█ ▄▀█ █▀▄ ▄▀█ █▄█  │  openai/gpt-oss-120b\n│  █▀  █▀█ █▀▄ █▀█ █▄▀ █▀█  █   │  /work/demo\n╰───┴───┴───┴───┴───┴───┴───┴───╯  /help for commands, @ for files\n",
+      "stderr": ""
+    },
+    {
+      "name": "stream",
+      "width": 60,
+      "events": [
+        [
+          "busy",
+          "Thinking"
+        ],
+        [
+          "reasoning",
+          "hidden"
+        ],
+        [
+          "write",
+          "**Result**\n\n$$x = \\fr"
+        ],
+        [
+          "write",
+          "ac{1}{2} y^2$$\n\n"
+        ],
+        [
+          "write",
+          "```python\nprint(\"ok\")\n```\n\n"
+        ],
+        [
+          "write",
+          "A <b>tag</b> and [docs](https://example.org)."
+        ],
+        [
+          "stop"
+        ]
+      ],
+      "stdout": "\nResult                                                      \n\n    x = 1/2 y²\n\nprint(\"ok\")\n\nA <b>tag</b> and docs (https://example.org).                \n",
+      "stderr": ""
+    },
+    {
+      "name": "tools",
+      "width": 64,
+      "events": [
+        [
+          "tool",
+          "read_file",
+          "path=src/main.py"
+        ],
+        [
+          "result",
+          "1: one\n2: two"
+        ],
+        [
+          "tool",
+          "run_shell",
+          "command=echo x"
+        ],
+        [
+          "result",
+          "The user declined this tool call. They said: wait"
+        ],
+        [
+          "tool",
+          "run_shell",
+          "command=pytest -q"
+        ],
+        [
+          "result",
+          "exit code 1\n1\n2\n3\n4\n5\n6\nAssertionError"
+        ],
+        [
+          "tool",
+          "web_fetch",
+          "url=https://example.org/page"
+        ],
+        [
+          "result",
+          "Error: HTTP 404: Page unavailable."
+        ]
+      ],
+      "stdout": "\n* read_file src/main.py  2 lines\n* run_shell echo x  declined\n* run_shell pytest -q  failed\n    exit code 1\n    … 3 lines omitted …\n    4\n    5\n    6\n    AssertionError\n* web_fetch https://example.org/page  HTTP 404\n    Error: HTTP 404: Page unavailable.\n",
+      "stderr": ""
+    },
+    {
+      "name": "outside-edit",
+      "width": 64,
+      "events": [
+        [
+          "approve",
+          "write_file",
+          "OUTSIDE /work/demo: /tmp/a.py\n--- /tmp/a.py (now)\n+++ /tmp/a.py (new)\n@@ -1 +1 @@\n-old\n+new",
+          false
+        ]
+      ],
+      "answer": "",
+      "decision": [
+        "no",
+        ""
+      ],
+      "question": "y = yes, Enter = no, or say what to do instead: ",
+      "stdout": "╭─ Allow write_file? ──────────────────────────────────────────╮\n│ OUTSIDE /work/demo: /tmp/a.py                                │\n│ --- /tmp/a.py (now)                                          │\n│ +++ /tmp/a.py (new)                                          │\n│ @@ -1 +1 @@                                                  │\n│ -old                                                         │\n│ +new                                                         │\n╰──────────────────────────────────────────────────────────────╯\n",
+      "stderr": ""
+    },
+    {
+      "name": "shell-approval",
+      "width": 80,
+      "events": [
+        [
+          "approve",
+          "run_shell",
+          "command: echo hello\u001b[2J\ntimeout: 0",
+          true
+        ]
+      ],
+      "answer": "use a file instead",
+      "decision": [
+        "no",
+        "use a file instead"
+      ],
+      "question": "y = yes, a = always this session, Enter = no, or say what to do instead: ",
+      "stdout": "╭─ Allow run_shell? ───────────────────────────────────────────────────────────╮\n│ command: echo hello\\x1b[2J                                                   │\n│ timeout: 0                                                                   │\n╰──────────────────────────────────────────────────────────────────────────────╯\n",
+      "stderr": ""
+    },
+    {
+      "name": "plain-stream",
+      "width": null,
+      "events": [
+        [
+          "tool",
+          "read_file",
+          "path=src/main.py"
+        ],
+        [
+          "result",
+          "1: one\n2: two"
+        ],
+        [
+          "busy",
+          "Thinking"
+        ],
+        [
+          "reasoning",
+          "hidden"
+        ],
+        [
+          "write",
+          "**Result**\n\n$$x = \\fr"
+        ],
+        [
+          "write",
+          "ac{1}{2} y^2$$\n\n"
+        ],
+        [
+          "write",
+          "```python\nprint(\"ok\")\n```\n\n"
+        ],
+        [
+          "write",
+          "A <b>tag</b> and [docs](https://example.org)."
+        ],
+        [
+          "stop"
+        ]
+      ],
+      "stdout": "**Result**\n\n$$x = \\frac{1}{2} y^2$$\n\n```python\nprint(\"ok\")\n```\n\nA <b>tag</b> and [docs](https://example.org).\n",
+      "stderr": "[read_file path=src/main.py]\n"
+    }
+  ]
+}

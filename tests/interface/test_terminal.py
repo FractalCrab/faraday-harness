@@ -3,11 +3,10 @@ import os
 import pty
 import select
 import signal
-import sys
 import time
 
 import pytest
-from conftest import call, say
+from conftest import call, harness_command, say
 from prompt_toolkit.document import Document
 from rich.console import Console
 
@@ -107,6 +106,7 @@ class Terminal:
     """Runs the real command in a pseudo-terminal."""
 
     def __init__(self, groq):
+        command = harness_command()
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             signal.signal(signal.SIGINT, signal.default_int_handler)
@@ -117,7 +117,7 @@ class Terminal:
                 XDG_STATE_HOME=str(groq.state),
                 TERM="xterm-256color",
             )
-            os.execv(sys.executable, [sys.executable, "-m", "faraday_harness"])
+            os.execv(command[0], command)
 
     def wait_for(self, text, seconds=10):
         seen, end = "", time.monotonic() + seconds

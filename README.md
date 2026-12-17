@@ -22,6 +22,16 @@ It works on the folder you start it in. To use it from any folder:
 uv tool install --editable ~/faraday-harness
 ```
 
+### Rust preview
+
+Build and run the [Rust version](rust/README.md) alongside the Python CLI. Both versions share chat history and settings. The preview uses the existing Python terminal renderer and selected integrations.
+
+```sh
+uv sync --locked
+cargo build --release --locked --manifest-path rust/Cargo.toml
+rust/target/release/faraday-harness
+```
+
 ### Ollama Cloud
 
 Faraday uses Groq unless you choose Ollama Cloud. Nothing needs installing, but it is billed per
